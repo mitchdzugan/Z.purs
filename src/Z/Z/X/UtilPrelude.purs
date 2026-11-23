@@ -224,7 +224,7 @@ import Z.Z.Util (type ($)) as M
 import Z.Z.Wraps
   ( class Unwraps
   , class Wraps
-  , wrapped'from
-  , wrapped'get
-  , wrapped'mk
+  , unwrap_
+  , wrap_
+  , wrapped
   ) as M

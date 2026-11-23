@@ -25,6 +25,7 @@ import Z.Z.Eff.Bin
   )
 import Z.Z.HashSet (HashSet)
 import Z.Z.Id (class Identable)
+import Z.Z.It (Iterator, forM_)
 import Z.Z.X.Core
   ( class RW'Tag'CanRead
   , class RW'Tag'CanWrite
@@ -42,7 +43,6 @@ import Z.Z.X.Method
   , class XM'type
   , XG'clear
   , XG'entries
-  , XG'extract
   , XG'keys
   , XG'reset
   , XG'size
@@ -64,12 +64,6 @@ instance XM'type (R'HashSet a) XMt'self (HashSet a)
 instance XM'type (R'HashSet a) XMt'key a
 
 instance XM'type (R'HashSet a) XMt'value a
-
-instance
-  ( RW'Tag'CanRead rwTag
-  ) =>
-  Eff'RW'Getter XG'extract (R'HashSet a) rwTag (HashSet a) where
-  eff'rw'get (R'HashSet (st /\ _)) = eff'hs'freeze st
 
 instance
   ( RW'Tag'CanRead rwTag
@@ -122,9 +116,10 @@ instance
 
 instance
   ( RW'Tag'CanWrite rwTag
+  , Identable a
   ) =>
-  Eff'RW'Method XM'add (R'HashSet a) rwTag (HashSet a) Unit where
-  eff'rw'call (R'HashSet (st /\ _)) hs = eff'bin'add (unwrap hs) st
+  Eff'RW'Method XM'add (R'HashSet a) rwTag (Iterator a) Unit where
+  eff'rw'call (R'HashSet (st /\ _)) it = forM_ it \a -> eff'bin'insert a a st
 
 instance
   ( RW'Tag'CanWrite rwTag

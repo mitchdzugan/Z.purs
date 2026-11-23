@@ -6,8 +6,6 @@ import Z.Z.Defaultable.Generable
   ( class G2OrDefault
   , class GOrDefault
   , class Generable
-  , D'Int'0
-  , D'Int'1
   , G1
   , G2
   , GDefault

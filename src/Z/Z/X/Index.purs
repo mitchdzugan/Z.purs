@@ -146,7 +146,13 @@ import Z.Z.Run
   , ctxE'throwAt
   , ctxS'run
   )
-import Z.Z.ThenableR (async'fromEff, async'fromEffPromise, thenableR'ask)
+import Z.Z.ThenableR
+  ( Tag'Async
+  , ThenableR
+  , async'fromEff
+  , async'fromEffPromise
+  , thenableR'ask
+  )
 import Z.Z.Variant (class IsVariant, var'inj)
 import Z.Z.X.Core (class X'Buildable, Reader, x'eval, x'eval_)
 import Z.Z.X.Method
@@ -708,5 +714,5 @@ x'withReturn_ = x'withReturn_'' @p @a
 
 ---------------------------------------------------------------------
 
-x'timeout :: forall x. Int -> RunA x Unit
-x'timeout ms = fDiscard $ e'try $ e'runEffPromise $ js_timeout ms
+x'timeout :: forall x. Int -> ThenableR Tag'Async x Unit
+x'timeout ms = fDiscard $ async'fromEffPromise $ js_timeout ms

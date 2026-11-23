@@ -70,7 +70,7 @@ keyBy
   -> HashMap k v
 keyBy toKey coll = collect @HashMap $ iterable'mk coll <#> \v -> toKey v /\ v
 
-arr'idented :: forall it v. Iterable it v => it -> Array (Idented Int v)
+arr'idented :: forall it v. Iterable it v => it -> Array (Idented v)
 arr'idented a = uncurry idented'mk <$> (arr'withInd $ arr'collect a)
 
 groupBy

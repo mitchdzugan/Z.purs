@@ -70,7 +70,7 @@ xDecodePureAction = case _ of
   (actionLbl /\ _) -> dec'fail $ dec'custom $ "Unknown Action: " <> actionLbl
   where
   finishBulk :: Array PureAction -> PureAction
-  finishBulk actions = PureAction $ Bulk { actions: actions <#> un' }
+  finishBulk actions = PureAction $ Bulk { actions: actions <#> unwrap }
   d = xDecodeJson
 
 type T'plusId_h p r' r = Cons p String r' r => { | r' } -> Int -> { | r }
@@ -107,7 +107,7 @@ ejectEphemerals actions = arr'filter isEphemeral actions <#> case _ of
   other -> other
 
 impurifyActions :: Array PureAction -> Array (Action (id :: String))
-impurifyActions a = assignIds "" $ a <#> un'
+impurifyActions a = assignIds "" $ a <#> unwrap
 
 actionId :: Action (id :: String) -> String
 actionId (Undo props) = props.id

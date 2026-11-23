@@ -51,7 +51,6 @@ import Z.Z.X.Method
   , XG'd1'entries
   , XG'd1'keys
   , XG'entries
-  , XG'extract
   , XG'keys
   , XG'reset
   , XG'size
@@ -63,13 +62,13 @@ import Z.Z.X.Method
   , XM'clearAt
   , XM'consAt
   , XM'entriesAt
-  , XM'extractAt
   , XM'keysAt
   , XM'lookup
   , XM'remove
   , XM'resetAt
   , XM'sizeAt
   , XM'valsAt
+  , XMt'd1'entry
   , XMt'd1'key
   , XMt'd1'value
   , XMt'd2'key
@@ -93,17 +92,11 @@ instance XM'type (R'HashSet2D k a) XMt'd1'key k
 
 instance XM'type (R'HashSet2D k a) XMt'd1'value (HashSet a)
 
+instance XM'type (R'HashSet2D k a) XMt'd1'entry a
+
 instance XM'type (R'HashSet2D k a) XMt'd2'key a
 
 ---------------------------------------------------------------------
-
-instance
-  ( RW'Tag'CanRead rwTag
-  , Identable k
-  , Identable a
-  ) =>
-  Eff'RW'Getter XG'extract (R'HashSet2D k a) rwTag (HashSet2D k a) where
-  eff'rw'get (R'HashSet2D (st /\ _)) = eff'hs2D'freeze st
 
 instance
   ( RW'Tag'CanRead rwTag
@@ -142,14 +135,6 @@ instance
   ) =>
   Eff'RW'Method XM'lookup (R'HashSet2D k a) rwTag (k /\ a) (Maybe a) where
   eff'rw'call (R'HashSet2D (st /\ _)) (k /\ a) = eff'bin2D'lookup k a st
-
-instance
-  ( RW'Tag'CanRead rwTag
-  , Identable k
-  , Identable a
-  ) =>
-  Eff'RW'Method XM'extractAt (R'HashSet2D k a) rwTag k (HashSet a) where
-  eff'rw'call (R'HashSet2D (st /\ _)) k = eff'hs2D'freezeAt k st
 
 instance
   ( RW'Tag'CanRead rwTag
@@ -200,8 +185,9 @@ instance
   Eff'RW'Getter XG'd1'entries
     (R'HashSet2D k a)
     rwTag
-    (Array (k /\ HashSet a)) where
-  eff'rw'get (R'HashSet2D (st /\ _)) = eff'hs2D'd1entries st
+    (Array (k /\ Array a)) where
+  eff'rw'get (R'HashSet2D (st /\ _)) =
+    eff'hs2D'd1entries st <#> map (\(l /\ r) -> l /\ hs'vals r)
 
 -----------------------------
 

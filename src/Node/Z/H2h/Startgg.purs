@@ -165,7 +165,7 @@ getEventData = B.adaptBuilder do
           , eventOrder: setId
           , games: games <#> toH2hGame
           }
-      sets <- x'extract @"sets"
+      sets <- hm'collect <$> x'entries @"sets"
       pure
         { id: sOrN pg.id
         , displayIdentifier: pg.displayIdentifier
@@ -176,7 +176,7 @@ getEventData = B.adaptBuilder do
             , phaseOrder: pg.phase.phaseOrder
             }
         }
-    entrants <- x'extract @"entrants"
+    entrants <- hm'collect <$> x'entries @"entrants"
     let { endAt } = event.tournament
     let endAtMS = (toNumber endAt) * 1000.0
     let date = dateTime'fromMS endAtMS

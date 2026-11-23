@@ -86,7 +86,7 @@ async'run
 async'run = thenableR'runAsync default
 
 async'run_
-  :: forall rt r a. Generable r GDefault r => ThenableR rt r a -> Effect Unit
+  :: forall @r rt a. Generable r GDefault r => ThenableR rt r a -> Effect Unit
 async'run_ = async'run (const $ pure unit) (const $ pure unit)
 
 thenableR'ask :: forall rt r. ThenableR rt r r

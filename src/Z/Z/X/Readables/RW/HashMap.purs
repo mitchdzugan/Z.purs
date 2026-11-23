@@ -43,7 +43,6 @@ import Z.Z.X.Method
   , class XM'type
   , XG'clear
   , XG'entries
-  , XG'extract
   , XG'keys
   , XG'reset
   , XG'size
@@ -67,12 +66,6 @@ instance XM'type (R'HashMap k v) XMt'self (HashMap k v)
 instance XM'type (R'HashMap k v) XMt'key k
 
 instance XM'type (R'HashMap k v) XMt'value v
-
-instance
-  ( RW'Tag'CanRead rwTag
-  ) =>
-  Eff'RW'Getter XG'extract (R'HashMap k v) rwTag (HashMap k v) where
-  eff'rw'get (R'HashMap (st /\ _)) = eff'hm'freeze st
 
 instance
   ( RW'Tag'CanRead rwTag

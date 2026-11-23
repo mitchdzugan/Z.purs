@@ -163,8 +163,6 @@ import Z.Z.Defaultable
   ( class G2OrDefault
   , class GOrDefault
   , class Generable
-  , D'Int'0
-  , D'Int'1
   , G1
   , G2
   , GDefault
@@ -240,14 +238,9 @@ import Z.Z.Variant as ZVariant
 import Z.Z.Wraps
   ( class Unwraps
   , class Wraps
-  , class Wraps'Old
-  , nu'
-  , nu'mk
-  , un'
-  , wrapped'from
-  , wrapped'get
-  , wrapped'mk
-  , wrapped'mkFor
-  , wrapped'rest
+  , unwrapRest
+  , unwrap_
+  , wrap_
+  , wrapped
   ) as ZWraps
 import Z.Z.X.Export as ZX

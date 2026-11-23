@@ -1,9 +1,8 @@
 module Z.Z.Defaultable.Generable
-  ( D'Int'0
-  , D'Int'1
-  , G1
+  ( G1
   , G2
   , GDefault
+  , GEffDefault
   , Int'Default0(..)
   , Int'Default1(..)
   , Rec''GDefault
@@ -25,6 +24,7 @@ import Data.List (List(..))
 import Data.Maybe as May
 import Data.Newtype (class Newtype, unwrap)
 import Data.Tuple.Nested (type (/\), (/\))
+import Effect (Effect)
 import Type.Proxy (Proxy(..))
 import Z.Z.Row (class Row'Mk, class Row'Mker, row'mker)
 
@@ -34,7 +34,9 @@ data G2 t1 t2 = G2
 data G1 :: forall @k1. k1 -> Type
 data G1 t1 = G1
 
-data GDefault
+foreign import data GDefault :: Type
+
+foreign import data GEffDefault :: Type
 
 ----------------------------------
 
@@ -113,7 +115,7 @@ instance Generable Int'Default1 _gdesc Int'Default1 where
 instance
   ( Row'Mker Rec''GDefault (Record row) Identity
   ) =>
-  Generable (Record row) gdesc (Record row) where
+  Generable (Record row) GDefault (Record row) where
   mkGenerable = unwrap $ row'mker @Rec''GDefault @(Record row) @Identity
 
 foreign import data Rec''GDefault :: Type
@@ -123,6 +125,20 @@ instance
   ) =>
   Row'Mk Rec''GDefault focus Identity where
   row'mk _ = Identity (mkGenerable @focus @GDefault)
+
+instance
+  ( Row'Mker Rec''GEffDefault (Record row) Effect
+  ) =>
+  Generable (Record row) GEffDefault (Effect (Record row)) where
+  mkGenerable = row'mker @Rec''GEffDefault @(Record row) @Effect
+
+foreign import data Rec''GEffDefault :: Type
+
+instance
+  ( Generable focus GEffDefault (Effect focus)
+  ) =>
+  Row'Mk Rec''GEffDefault focus Effect where
+  row'mk _ = mkGenerable @focus @GEffDefault
 
 g
   :: forall @tag v
@@ -147,12 +163,3 @@ g2
 g2 = mkGenerable @tag @(G2 t1 t2)
 
 ---------------------------------------------------------------------
-
-foreign import data D'Int'0 :: Type
-foreign import data D'Int'1 :: Type
-
-instance Generable D'Int'1 _gdesc Int where
-  mkGenerable = 1
-
-instance Generable D'Int'0 _gdesc Int where
-  mkGenerable = 0

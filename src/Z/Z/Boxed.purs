@@ -9,6 +9,7 @@ import Z.Z.Defaultable (class Generable, GDefault, default)
 import Z.Z.Id (class Identable, ident'key)
 import Z.Z.Json.Decode (class XDecodeJson, xDecodeJson)
 import Z.Z.Method (class Method, call, method'id)
+import Z.Z.Wraps (class Unwraps, class Wraps)
 
 foreign import data Boxed :: Type -> Type
 
@@ -50,6 +51,13 @@ instance (EncodeJson value) => EncodeJson (Boxed value) where
 
 instance (XDecodeJson value) => XDecodeJson (Boxed value) where
   xDecodeJson = map boxed'mk <<< xDecodeJson @value
+
+instance Wraps (Boxed value) value where
+  unwrap_ = boxed'v
+
+instance Unwraps (Boxed value) Unit value where
+  wrapped v _ = boxed'mk v
+  unwrapRest _ = unit
 
 foreign import js_newBoxed
   :: forall value. value -> Boxed value

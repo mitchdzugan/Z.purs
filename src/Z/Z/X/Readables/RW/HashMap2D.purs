@@ -31,7 +31,7 @@ import Z.Z.Eff.Bin2D
   )
 import Z.Z.HashMap (HashMap, hm'collect, hm'entries, hm'lookup)
 import Z.Z.Id (class Identable)
-import Z.Z.It (forM, forM_)
+import Z.Z.It (Iterator, forM, forM_)
 import Z.Z.X.Core
   ( class RW'Tag'CanRead
   , class RW'Tag'CanWrite
@@ -51,7 +51,6 @@ import Z.Z.X.Method
   , XG'd1'entries
   , XG'd1'keys
   , XG'entries
-  , XG'extract
   , XG'keys
   , XG'reset
   , XG'size
@@ -62,7 +61,6 @@ import Z.Z.X.Method
   , XM'assignAt
   , XM'clearAt
   , XM'entriesAt
-  , XM'extractAt
   , XM'insert
   , XM'keysAt
   , XM'lookup
@@ -70,6 +68,7 @@ import Z.Z.X.Method
   , XM'resetAt
   , XM'sizeAt
   , XM'valsAt
+  , XMt'd1'entry
   , XMt'd1'key
   , XMt'd1'value
   , XMt'd2'key
@@ -94,17 +93,11 @@ instance XM'type (R'HashMap2D k1 k2 v) XMt'd1'key k1
 
 instance XM'type (R'HashMap2D k1 k2 v) XMt'd1'value (HashMap k2 v)
 
+instance XM'type (R'HashMap2D k1 k2 v) XMt'd1'entry (k2 /\ v)
+
 instance XM'type (R'HashMap2D k1 k2 v) XMt'd2'key k2
 
 ---------------------------------------------------------------------
-
-instance
-  ( RW'Tag'CanRead rwTag
-  , Identable k1
-  , Identable k2
-  ) =>
-  Eff'RW'Getter XG'extract (R'HashMap2D k1 k2 v) rwTag (HashMap2D k1 k2 v) where
-  eff'rw'get (R'HashMap2D (st /\ _)) = eff'hm2D'freeze st
 
 instance
   ( RW'Tag'CanRead rwTag
@@ -150,14 +143,6 @@ instance
   Eff'RW'Method XM'lookup (R'HashMap2D k1 k2 v) rwTag (k1 /\ k2) (Maybe v) where
   eff'rw'call (R'HashMap2D (st /\ _)) (k1 /\ k2) =
     eff'bin2D'lookup k1 k2 st <#> map _.v
-
-instance
-  ( RW'Tag'CanRead rwTag
-  , Identable k1
-  , Identable k2
-  ) =>
-  Eff'RW'Method XM'extractAt (R'HashMap2D k1 k2 v) rwTag k1 (HashMap k2 v) where
-  eff'rw'call (R'HashMap2D (st /\ _)) k1 = eff'hm2D'freezeAt k1 st
 
 instance
   ( RW'Tag'CanRead rwTag
@@ -213,8 +198,14 @@ instance
   Eff'RW'Getter XG'd1'entries
     (R'HashMap2D k1 k2 v)
     rwTag
-    (Array (k1 /\ HashMap k2 v)) where
-  eff'rw'get (R'HashMap2D (st /\ _)) = eff'hm2D'd1entries st
+    (Array (k1 /\ Array (k2 /\ v))) where
+  eff'rw'get (R'HashMap2D (st /\ _)) = do
+    eff'hm2D'd1entries st <#> map (\(l /\ r) -> l /\ r <#> hm'entries)
+
+-- 
+--   . IdentP'ConsPartial param k nextK param2 restK
+--  => IdentP'FullOrPartialEntry param2 k v endOrRestK ent
+--  => param
 
 instance
   ( RW'Tag'CanWrite rwTag
@@ -325,9 +316,10 @@ instance
   Eff'RW'Method XM'addAt
     (R'HashMap2D k1 k2 v)
     rwTag
-    (k1 /\ HashMap k2 v)
+    (k1 /\ Iterator (k2 /\ v))
     Unit where
-  eff'rw'call (R'HashMap2D (st /\ _)) (k1 /\ hm2d) = eff'hm2D'addAt k1 hm2d st
+  eff'rw'call (R'HashMap2D (st /\ _)) (k1 /\ hm2dIt) =
+    eff'hm2D'addAt k1 (hm'collect hm2dIt) st
 
 ---------------------------------------------------------------------
 

@@ -22,7 +22,6 @@ module Z.Z.X.Method
   , T'x'entries
   , T'x'entriesAt
   , T'x'extract
-  , T'x'extractAt
   , T'x'has
   , T'x'insert
   , T'x'keys
@@ -74,7 +73,6 @@ module Z.Z.X.Method
   , XM'consLast
   , XM'd1'cons
   , XM'entriesAt
-  , XM'extractAt
   , XM'insert
   , XM'keysAt
   , XM'lookup
@@ -83,6 +81,7 @@ module Z.Z.X.Method
   , XM'resetAt
   , XM'sizeAt
   , XM'valsAt
+  , XMt'd1'entry
   , XMt'd1'key
   , XMt'd1'value
   , XMt'd2'key
@@ -120,6 +119,7 @@ module Z.Z.X.Method
   , x'clearAt
   , x'cons
   , x'consAt
+  , x'consIt
   , x'consLast
   , x'd1'cons
   , x'd1'entries
@@ -129,7 +129,6 @@ module Z.Z.X.Method
   , x'entries
   , x'entriesAt
   , x'extract
-  , x'extractAt
   , x'get
   , x'has
   , x'insert
@@ -172,6 +171,14 @@ import Data.Maybe.First (First)
 import Data.Monoid.Endo (Endo)
 import Z.Z.Barlow (class C'Barlow, barlow)
 import Z.Z.Core (may'__, rec'get)
+import Z.Z.It
+  ( class Collectable
+  , class Iterable
+  , Iterator
+  , forM_
+  , it'collect
+  , iterable'mk
+  )
 import Z.Z.Method (class Method, call)
 import Z.Z.Run (ctxR'askAt)
 import Z.Z.X.Core (Reader, T'use'_'AsSym, WithRWTag(..))
@@ -302,6 +309,8 @@ foreign import data XMt'key :: Type
 foreign import data XMt'd1'key :: Type
 
 foreign import data XMt'd1'value :: Type
+
+foreign import data XMt'd1'entry :: Type
 
 foreign import data XMt'd2'key :: Type
 
@@ -543,12 +552,12 @@ x'd1'keys = xAt'get @p @XG'd1'keys
 foreign import data XG'd1'entries :: Type
 
 type T'x'd1'entries use p =
-  forall x' x m k v
-   . X'Getter XG'd1'entries m (Array (k /\ v))
+  forall x' x m k ent
+   . X'Getter XG'd1'entries m (Array (k /\ Array ent))
   => XM'type m XMt'd1'key k
-  => XM'type m XMt'd1'value v
+  => XM'type m XMt'd1'entry ent
   => ConsSymbol p m x' x
-  => use (x @*-> (Array (k /\ v)))
+  => use (x @*-> (Array (k /\ Array ent)))
 
 x'd1'entries :: forall @p. T'x'd1'entries T'id p
 x'd1'entries = xAt'get @p @XG'd1'entries
@@ -599,15 +608,16 @@ x'add = xAt'call @p @XM'add
 foreign import data XM'addAt :: Type
 
 type T'x'addAt use p =
-  forall x' x m k v
-   . X'Method XM'addAt m (k /\ v) Unit
+  forall x' x m k ent it
+   . X'Method XM'addAt m (k /\ Iterator ent) Unit
   => XM'type m XMt'd1'key k
-  => XM'type m XMt'd1'value v
+  => XM'type m XMt'd1'entry ent
   => ConsSymbol p m x' x
-  => use (k -> v -> x @*-> Unit)
+  => Iterable it ent
+  => use (k -> it -> x @*-> Unit)
 
 x'addAt :: forall @p. T'x'addAt T'id p
-x'addAt k v = xAt'call @p @XM'addAt (k /\ v)
+x'addAt k1 it = xAt'call @p @XM'addAt (k1 /\ iterable'mk it)
 
 -----------------------------------------
 
@@ -651,6 +661,17 @@ type T'x'cons use p =
 
 x'cons :: forall @p. T'x'cons T'id p
 x'cons = xAt'call @p @XM'cons
+
+type T'x'consIt use p =
+  forall it x' x m v
+   . X'Method XM'cons m v Unit
+  => XM'type m XMt'value v
+  => ConsSymbol p m x' x
+  => Iterable it v
+  => use (it -> x @*-> Unit)
+
+x'consIt :: forall @p. T'x'consIt T'id p
+x'consIt it = forM_ it (x'cons @p)
 
 -----------------------------------------
 
@@ -784,21 +805,6 @@ x'modify :: forall @p. T'x'modify T'id p
 x'modify k f = x'lookup @p k <#> map f >>= may'__
   (\_ -> x'remove @p k)
   (\v -> x'insert @p k v)
-
------------------------------------------
-
-foreign import data XM'extractAt :: Type
-
-type T'x'extractAt use p =
-  forall x' x m k v
-   . X'Method XM'extractAt m k v
-  => XM'type m XMt'd1'key k
-  => XM'type m XMt'd1'value v
-  => ConsSymbol p m x' x
-  => use (k -> x @*-> v)
-
-x'extractAt :: forall @p. T'x'extractAt T'id p
-x'extractAt = xAt'call @p @XM'extractAt
 
 -----------------------------------------
 

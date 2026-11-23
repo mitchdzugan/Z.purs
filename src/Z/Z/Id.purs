@@ -2,9 +2,20 @@ module Z.Z.Id
   ( IdV
   , IdVF(..)
   , IdentP'End
-  , Idented
+  , IdentP'EndOrRest
+  , IdentP'EndOrRest'End
+  , IdentP'EndOrRest'Rest
+  , IdentP'Full(..)
+  , IdentP'Hole
+  , IdentP'Rest
+  , Idented(..)
+  , _0
   , class IdentP
-  , class IdentP'Head
+  , class IdentP'ConsPartial
+  , class IdentP'EntryImpl
+  , class IdentP'FullOrPartial
+  , class IdentP'FullOrPartialEntry
+  , class IdentP'Partial
   , class Identable
   , class IsId
   , id'bytes
@@ -19,8 +30,18 @@ module Z.Z.Id
   , ident'get
   , ident'key
   , ident'uuid
+  , identP'completeFullOrPartial
+  , identP'completePartial
+  , identP'consPartial
   , identP'els
-  , identP'head
+  , identP'entry
+  , identP'entry'endOrRest
+  , identP'entry'val
+  , identP'fullOrPartialIds
+  , identP'fullOrPartialKeys
+  , identP'partialIds
+  , identP'rest
+  , identP'unwrapEntry
   , idented'id
   , idented'mk
   , idented'v
@@ -31,6 +52,7 @@ import Prelude
 import Data.ByteString (fromByte)
 import Data.Char (toCharCode)
 import Data.String.CodeUnits (singleton)
+import Unsafe.Coerce (unsafeCoerce)
 import Z.Z.Core (JsAny, arr'concat, jsAny)
 import Z.Z.Ext as Z
 import Z.Z.String (str'joinWith)
@@ -174,8 +196,8 @@ instance Identable (Array Z.Byte) where
 else instance (Identable t) => Identable (Array t) where
   ident'get = id'of <<< map ident'get
 
-instance IsId id => Identable (Idented id v) where
-  ident'get (Idented (id Z./\ _)) = id'of id
+instance Identable (Idented v) where
+  ident'get (Idented (id Z./\ _)) = id
 
 ident'key :: forall i. Identable i => i -> String
 ident'key = id'key <<< ident'get
@@ -189,15 +211,17 @@ key'ofBytes = js_keyOfByteInts <<< map fromByte
 ident'uuid :: forall i. Identable i => i -> String
 ident'uuid = key'ofBytes <<< ident'bytes
 
-newtype Idented id v = Idented (id Z./\ v)
+newtype Idented v = Idented (IdV Z./\ v)
 
-idented'mk :: forall id v. IsId id => id -> v -> Idented id v
-idented'mk id v = Idented $ id Z./\ v
+derive instance Z.Newtype (Idented v) _
 
-idented'v :: forall id v. Idented id v -> v
+idented'mk :: forall id v. IsId id => id -> v -> Idented v
+idented'mk id v = Idented $ id'of id Z./\ v
+
+idented'v :: forall v. Idented v -> v
 idented'v (Idented (_ Z./\ v)) = v
 
-idented'id :: forall id v. Idented id v -> id
+idented'id :: forall v. Idented v -> IdV
 idented'id (Idented (id Z./\ _)) = id
 
 ---------------------------------------------------------------------
@@ -206,19 +230,133 @@ class IdentP :: Type -> Constraint
 class IdentP t where
   identP'els :: t -> Array IdV
 
-instance (Identable t) => IdentP (t Z./\ IdentP'End) where
-  identP'els (i Z./\ _) = [ id'via i ]
-else instance (Identable tl, IdentP tr) => IdentP (tl Z./\ tr) where
+instance (Identable tl, IdentP tr) => IdentP (tl Z./\ tr) where
   identP'els (tl Z./\ tr) = [ id'via tl ] <> identP'els tr
 else instance Identable t => IdentP t where
   identP'els i = [ id'via i ]
 
-class IdentP'Head identP head where
-  identP'head :: identP -> head
+newtype IdentP'Hole = IdentP'Hole (Z.Proxy Unit)
 
-instance IdentP'Head (head Z./\ rest) head where
-  identP'head = Z.fst
-else instance IdentP'Head head head where
-  identP'head = identity
+_0 :: IdentP'Hole
+_0 = IdentP'Hole Z.Proxy
 
-newtype IdentP'End = IdentP'End (Z.Proxy Void)
+class IdentP'Partial :: Type -> Type -> Type -> Constraint
+class IdentP'Partial param k restK | param k -> restK where
+  identP'partialIds :: param -> Array IdV
+  identP'completePartial :: param -> restK -> k
+
+instance IdentP'Partial IdentP'Hole k k where
+  identP'partialIds _ = []
+  identP'completePartial _ = identity
+
+instance
+  ( IdentP'Partial paramr kr restKr
+  , IdentP paraml
+  ) =>
+  IdentP'Partial (paraml Z./\ paramr) (paraml Z./\ kr) restKr where
+  identP'partialIds (pl Z./\ pr) =
+    identP'els pl <> identP'partialIds @paramr @kr pr
+  identP'completePartial (pl Z./\ pr) restKr =
+    pl Z./\ identP'completePartial pr restKr
+
+class
+  ( IdentP'Partial param1 k (restKhead Z./\ restKtail)
+  , IdentP'Partial param2 k restKtail
+  ) <=
+  IdentP'ConsPartial param1 k restKhead param2 restKtail
+  | param1 k -> restKhead param2 restKtail where
+  identP'consPartial :: param1 -> restKhead -> param2
+
+instance
+  ( IdentP'Partial IdentP'Hole k (restKhead Z./\ restKtail)
+  , IdentP'Partial (restKhead Z./\ IdentP'Hole) k restKtail
+  ) =>
+  IdentP'ConsPartial IdentP'Hole
+    k
+    restKhead
+    (restKhead Z./\ IdentP'Hole)
+    restKtail where
+  identP'consPartial hole restKhead = restKhead Z./\ hole
+
+instance
+  ( IdentP'Partial (paraml Z./\ paramr) (kl Z./\ kr) (restKhead Z./\ restKtail)
+  , IdentP'Partial (paraml Z./\ param2r) (kl Z./\ kr) restKtail
+  , IdentP'ConsPartial paramr kr restKhead param2r restKtail
+  ) =>
+  IdentP'ConsPartial (paraml Z./\ paramr)
+    (kl Z./\ kr)
+    restKhead
+    (paraml Z./\ param2r)
+    restKtail where
+  identP'consPartial (pl Z./\ pr) restKhead =
+    pl Z./\ identP'consPartial @paramr @kr pr restKhead
+
+class IdentP'FullOrPartial :: Type -> Type -> Type -> Constraint
+class IdentP'FullOrPartial param k endOrRestK | param k -> endOrRestK where
+  identP'fullOrPartialIds :: param -> Array IdV
+  identP'completeFullOrPartial :: param -> endOrRestK -> k
+
+instance IdentP k => IdentP'FullOrPartial (IdentP'Full k) k IdentP'End where
+  identP'fullOrPartialIds = identP'els <<< Z.unwrap
+  identP'completeFullOrPartial k _ = Z.unwrap k
+else instance
+  IdentP'Partial param k restK =>
+  IdentP'FullOrPartial param k (IdentP'Rest restK) where
+  identP'fullOrPartialIds = identP'partialIds @param @k
+  identP'completeFullOrPartial k restK =
+    identP'completePartial k (identP'rest restK)
+
+identP'fullOrPartialKeys
+  :: forall @param @k restK
+   . IdentP'FullOrPartial param k restK
+  => param
+  -> Array String
+identP'fullOrPartialKeys = map ident'key <<< identP'fullOrPartialIds @param @k
+
+newtype IdentP'Full k = IdentP'Full k
+
+derive instance Z.Newtype (IdentP'Full k) _
+
+foreign import data IdentP'EndOrRest :: Type -> Type
+foreign import data IdentP'EndOrRest'End :: Type
+foreign import data IdentP'EndOrRest'Rest :: Type -> Type
+type IdentP'End = IdentP'EndOrRest IdentP'EndOrRest'End
+type IdentP'Rest rest = IdentP'EndOrRest (IdentP'EndOrRest'Rest rest)
+
+identP'rest :: forall rest. IdentP'Rest rest -> rest
+identP'rest = unsafeCoerce
+
+class IdentP'EntryImpl endOrRest v entry | endOrRest v -> entry where
+  identP'entry :: endOrRest -> v -> entry
+  identP'entry'val :: entry -> v
+  identP'entry'endOrRest :: entry -> endOrRest
+
+instance IdentP'EntryImpl IdentP'End v v where
+  identP'entry _ = identity
+  identP'entry'val = identity
+  identP'entry'endOrRest _ = unsafeCoerce unit
+
+instance IdentP'EntryImpl (IdentP'Rest k) v (k Z./\ v) where
+  identP'entry k v = identP'rest k Z./\ v
+  identP'entry'val = Z.snd
+  identP'entry'endOrRest = unsafeCoerce <<< Z.fst
+
+class
+  ( IdentP'FullOrPartial param k endOrRestK
+  , IdentP'EntryImpl endOrRestK v entry
+  ) <=
+  IdentP'FullOrPartialEntry param k v endOrRestK entry
+  | param k v -> endOrRestK entry where
+  -- identP'entry2'mk :: param -> k -> v -> entry
+  identP'unwrapEntry :: param -> entry -> k Z./\ v
+
+instance
+  ( IdentP'FullOrPartial param k endOrRestK
+  , IdentP'EntryImpl endOrRestK v entry
+  ) =>
+  IdentP'FullOrPartialEntry param k v endOrRestK entry where
+  identP'unwrapEntry param ent = k Z./\ v
+    where
+    endOrRest = identP'entry'endOrRest @endOrRestK @v ent
+    k = identP'completeFullOrPartial param endOrRest
+    v = identP'entry'val @endOrRestK ent

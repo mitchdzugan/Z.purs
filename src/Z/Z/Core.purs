@@ -1,5 +1,7 @@
 module Z.Z.Core
-  ( (<##>)
+  ( (<###>)
+  , (<##>)
+  , (<$$$>)
   , (<$$>)
   , (=@=)
   , (?)
@@ -54,6 +56,8 @@ module Z.Z.Core
   , encodeForeign
   , encodeOpts
   , fDiscard
+  , fffmap
+  , fffmapFlipped
   , ffmap
   , ffmapFlipped
   , fromPureJsError
@@ -133,6 +137,7 @@ module Z.Z.Core
   , tryParseInt
   , tryParseNum
   , tup'flip
+  , unsafeRunEffM
   , varF'inj
   , varf'match
   , whenNot
@@ -164,8 +169,10 @@ import Data.Tuple as Tup
 import Data.Tuple.Nested as TupN
 import Data.Variant (class VariantMatchCases, Variant)
 import Data.Variant as Var
+import Effect (Effect)
 import Effect as Eff
 import Effect.Exception as Exc
+import Effect.Unsafe (unsafePerformEffect)
 import Foreign as Foreign
 import Foreign.Object as Obj
 import Foreign.Object.ST (STObject)
@@ -473,6 +480,30 @@ ffmapFlipped = flip ffmap
 
 infixl 2 ffmapFlipped as <##>
 
+fffmap
+  :: forall f g h a b
+   . F.Functor f
+  => F.Functor g
+  => F.Functor h
+  => (a -> b)
+  -> (h (g (f a)))
+  -> (h (g (f b)))
+fffmap f = map (map (map f))
+
+infixl 2 fffmap as <$$$>
+
+fffmapFlipped
+  :: forall f g h a b
+   . F.Functor f
+  => F.Functor g
+  => F.Functor h
+  => (h (g (f a)))
+  -> (a -> b)
+  -> (h (g (f b)))
+fffmapFlipped = flip fffmap
+
+infixl 2 fffmapFlipped as <###>
+
 type P :: forall k. k -> Type
 type P a = Proxy.Proxy a
 
@@ -747,3 +778,6 @@ infixl 2 tern as ?
 
 pure2 :: forall a1 a2 v. Applicative a1 => Applicative a2 => v -> a1 (a2 v)
 pure2 v = pure (pure v)
+
+unsafeRunEffM :: forall m a. Monad m => Effect a -> m a
+unsafeRunEffM eff = pure unit <#> \_ -> unsafePerformEffect eff

@@ -66,8 +66,8 @@ ggPageSpecHandleImpl (GGPageSpecF pageL dataL) = do
   where
   loop op client networkControl = do
     s'get <#> _.res <#> view dataL <#> _.nodes <#> map _.id >>= \ids -> do
-      x'assign @"seenIds" (hs'collect ids)
-    seenIds <- x'extract @"seenIds"
+      x'consIt @"seenIds" ids
+    seenIds <- hs'collect <$> x'vals @"seenIds"
     total <- s'view (_o_ @"res" @"pageInfo.total" dataL)
     when (hs'size seenIds < total) do
       s'over (_o @"vars" pageL) inc

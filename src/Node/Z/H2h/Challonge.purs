@@ -138,10 +138,9 @@ getEventDataImpl = do
             else Just neg
         let baseSet = { winner, id: setId, slots: slotA ~ slotB }
         x'insert @"baseSets" setId baseSet
-    baseSetList <- x'extract @"baseSets"
+    baseSetList <- x'vals @"baseSets"
       <#> arr'reverse
       <<< arr'sortWith (g_ @"id")
-      <<< hm'vals
     isComplete <- x'withReturn \xReturn -> do
       forM_ baseSetList $ \baseSet -> do
         when (isNothing baseSet.winner) (xReturn false)
@@ -170,8 +169,8 @@ getEventDataImpl = do
           whenJust slot.entrantId $ \entrantId -> do
             (if isGrands then x'cons @"gfEIds" else x'cons @"nonGfEIds")
               entrantId
-        gfEIds <- x'extract @"gfEIds"
-        nonGfEIds <- x'extract @"nonGfEIds"
+        gfEIds <- hs'collect <$> x'entries @"gfEIds"
+        nonGfEIds <- hs'collect <$> x'entries @"nonGfEIds"
         seenAllGFEntrants <- x'withReturn \xReturn -> do
           forM_ (hs'vals gfEIds) $ \id -> do
             when (not (hs'has id nonGfEIds)) (xReturn false)
@@ -234,7 +233,7 @@ getEventDataImpl = do
     let wSets = arr'filter (Round.isWinners <<< g_ @"round") roundSets
     let maxWR = jOr0 $ it'maximum $ wSets <#> Round.roundTypeInd <<< g_ @"round"
     let maxLR = jOr0 $ it'maximum $ lSets <#> Round.roundTypeInd <<< g_ @"round"
-    entrants <- x'extract @"entrants"
+    entrants <- hm'collect <$> x'entries @"entrants"
     let profileImageUrl = "https://i.imgur.com/7MsdKge.jpeg"
     let
       mkSet = \rs -> rs.set `(~.) @"roundText"` roundLabel rs.round maxWR maxLR

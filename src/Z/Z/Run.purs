@@ -12,6 +12,7 @@ module Z.Z.Run
   , RunS
   , ctx'clone
   , ctx'expand
+  , ctx'expandSync
   , ctxA'adapt
   , ctxA'lift
   , ctxA'run
@@ -21,6 +22,8 @@ module Z.Z.Run
   , ctxE'runAt
   , ctxE'throwAt
   , ctxR'askAt
+  , ctxR'askAtB
+  , ctxR'askBy
   , ctxR'runAt
   , ctxS'run
   , ctxS'runFrom
@@ -34,12 +37,20 @@ module Z.Z.Run
 import Prelude
 
 import Data.Either (Either)
-import Data.Symbol (reflectSymbol)
+import Data.Lens (Forget, view)
+import Data.Symbol (class IsSymbol, reflectSymbol)
 import Foreign.Object (Object)
 import Prim.Row (class Union)
+import Record as Rec
 import Type.Proxy (Proxy(..))
 import Unsafe.Coerce (unsafeCoerce)
-import Z.Z.Core (class ConsSymbol, JsError, eOr'_, mapL, obj'empty)
+import Z.Z.Barlow
+  ( class ConstructBarlow
+  , class ConstructBarlow'Get'
+  , class ParseSymbol
+  , barlow
+  )
+import Z.Z.Core (class ConsSymbol, JsError, eOr'_, mapL, obj'empty, rec'get)
 import Z.Z.ThenableR
   ( Tag'Async
   , Tag'Sync
@@ -84,8 +95,23 @@ ctx'expand
   :: forall x' @x_ x a. Union x' x_ x => x' @-> a *-> x @-> a
 ctx'expand = unsafeCoerce
 
+ctx'expandSync
+  :: forall x' @x_ x a @rt. Union x' x_ x => RunS x' a -> Run' rt x a
+ctx'expandSync = unsafeCoerce
+
+ctxR'askBy :: forall rt v x. (Record x -> v) -> Run' rt x v
+ctxR'askBy f = thenableR'ask <#> js_ctx_at f
+
 ctxR'askAt :: forall @p rt v x' x. ConsSymbol p v x' x => Run' rt x v
-ctxR'askAt = thenableR'ask <#> js_ctx_at (reflectSymbol (Proxy @p))
+ctxR'askAt = ctxR'askBy (Rec.get (Proxy @p))
+
+ctxR'askAtB
+  :: forall @p plns rt @v x
+   . IsSymbol p
+  => ParseSymbol p plns
+  => ConstructBarlow plns (Forget v) (Record x) (Record x) v v
+  => Run' rt x v
+ctxR'askAtB = ctxR'askBy (view (barlow @p))
 
 ctxR'runAt
   :: forall @p rt v x' x a
@@ -166,7 +192,7 @@ foreign import js_ctx_completeReaderAt
   -> Run' rt x a
   -> Run' rt x a
 
-foreign import js_ctx_at :: forall x v. String -> Ctx x -> v
+foreign import js_ctx_at :: forall x v. (Record x -> v) -> Ctx x -> v
 
 foreign import js_ctx_mkExceptAt
   :: forall x e. Ctx x -> Ctx'Except e

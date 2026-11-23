@@ -5,6 +5,7 @@ module Node.Z.CLM.Stats.Manager.Build
 import Node.Z.Prelude
 
 import Control.Monad.Rec.Class (Step(..), tailRecM)
+import Data.Tuple.Nested (over2)
 import Debug (trace)
 import Node.Z.CLM.Stats.App.HtmlDoc (mkHtmlDoc)
 import Node.Z.CLM.Stats.Manager.Action as Act
@@ -260,7 +261,7 @@ getH2hData spec allowRefetch =
         else pure eventData'
       let seasonId = seasonIdByDate eventData.tournament.date
       x'insert @"seasonH2hEvents" (seasonId /\ eventData.id) eventData
-    x'd1'entries @"seasonH2hEvents" <#> arr'sortWith fst
+    x'd1'entries @"seasonH2hEvents" <#> arr'sortWith fst <###> hm'collect
 
 type RatingData =
   { raw :: Number
@@ -555,30 +556,29 @@ buildCurrentSeasons spec = do
             whr'createGame clmIdW clmIdL groupCount 0
         when anyCounted $ s'update inc
       whr'iterate 100
-      participants <- x'extract @"participants"
-      forM_ (hm'entries participants) \(clmId /\ participant) -> do
+      participantEntries <- x'entries @"participants"
+      forM_ participantEntries \(clmId /\ participant) -> do
         let { player } = participant
         let { gamerTag, prefix, pronouns, socials } = player
         let realName = player.name
         let image = hm'lookup H2h.imageType'profile player.images
         ratings <- whr'ratingsForPlayer clmId
         let rawRating = (+) 1000.0 <$> (arr'last ratings >>= flip nth 1)
-        prEvents <- x'extractAt @"prEventIds" clmId
-          <#> hs'vals
+        prEvents <- x'valsAt @"prEventIds" clmId
           <#> map (\id -> hm'lookup id h2hEvents <#> \e -> e.tournament.id)
           <#> arr'concatMaybes
           <#> hs'collect
           <#> hs'size
-        charUsedGames <- x'extractAt @"charUsedGames" clmId
-          <#> (arr'reverse <<< arr'sortWith snd <<< hm'entries)
+        charUsedGames <- x'entriesAt @"charUsedGames" clmId
+          <#> (arr'reverse <<< arr'sortWith snd)
         let totGames = toNumber $ it'sumBy snd charUsedGames
         let mostGames = ceil $ totGames * 2.0 / 3.0
         chars <- _'exec_ @(X'Vector ClmSeason'Player'Char) $ s'eval 0 do
           forM_ charUsedGames \(charId /\ usedGames) -> do
             addedGames <- s'get
             when (addedGames <= mostGames) do
-              color <- x'extractAt @"charColorUsedGames" (clmId /\ charId)
-                <#> (hm'entries >>> it'maximumWith snd >>> map fst >>> may'or 0)
+              color <- x'entriesAt @"charColorUsedGames" (clmId /\ charId)
+                <#> (it'maximumWith snd >>> map fst >>> may'or 0)
               _'cons { charId, usage: toNumber usedGames / totGames, color }
         x'lookup @"lastEventId" clmId >>= flip whenJust \lastEventId -> do
           lastEventPlacing <-
@@ -605,13 +605,13 @@ buildCurrentSeasons spec = do
           , pronouns
           , clmId
           }
-      x'extract @"ratingData" >>= addRanks seasonId <<< hm'vals
-      seasonOrds <- x'extractAt @"orderByClmIdAndSeasonId" seasonId
-      seasonSets <- x'extract @"sets"
+      x'vals @"ratingData" >>= addRanks seasonId
+      seasonOrds <- hm'collect <$>
+        x'entriesAt @"orderByClmIdAndSeasonId" seasonId
+      seasonSets <- x'entries @"sets" <#> hm'collect
       let setOrder = \setId -> hm'lookup setId seasonSets <#> _.eventOrder
-      forM_ (hm'keys participants) \clmId -> do
-        eventIds <- x'extractAt @"allEventIds" clmId
-          <#> hs'vals
+      forM_ (map fst participantEntries) \clmId -> do
+        eventIds <- x'valsAt @"allEventIds" clmId
         events <- _'exec_ @(X'Vector ClmPlayer'Season'Event) do
           forM_ eventIds \eventId -> do
             placing <-
@@ -623,8 +623,8 @@ buildCurrentSeasons spec = do
               <#> may'or 0
             didDQ <- x'lookup @"eventDidDQ" (clmId /\ eventId)
               <#> may'or false
-            setIds <- x'extractAt @"eventSetIds" (clmId /\ eventId)
-              <#> (arr'sortWith setOrder <<< hs'vals)
+            setIds <- x'valsAt @"eventSetIds" (clmId /\ eventId)
+              <#> arr'sortWith setOrder
             let placingString = if didDQ then "DQ" else ordinal placing
             _'cons
               { eventId
@@ -635,12 +635,11 @@ buildCurrentSeasons spec = do
               , placingString
               }
 
-        opps <- x'extractAt @"h2hOpps" clmId
-          <#> (arr'sortWith (flip hm'lookup seasonOrds) <<< hs'vals)
+        opps <- x'valsAt @"h2hOpps" clmId
+          <#> arr'sortWith (flip hm'lookup seasonOrds)
         h2hs <- _'exec_ @(X'Vector ClmPlayer'Season'H2h) do
           forM_ opps \oppId -> do
-            setIds <- x'extractAt @"h2hSetIds" (clmId /\ oppId)
-              <#> hs'vals
+            setIds <- x'valsAt @"h2hSetIds" (clmId /\ oppId)
             _'cons { opponent: Right oppId, setIds }
         let
           setIds = hs'vals $ hs'collect $ arr'concat $ arr'concat
@@ -860,8 +859,8 @@ buildLegacySeasons = do
                   }
                 pure setId
               _'cons { opponent, setIds }
-          setByEventAndRound <- x'extract @"sets" <#>
-            (keyBy (\s -> s.eventId /\ s.round) <<< hm'vals)
+          setByEventAndRound <- x'vals @"sets" <#>
+            keyBy (\s -> s.eventId /\ s.round)
           events <- _'exec_ @(X'Vector ClmPlayer'Season'Event) do
             forM_ (arr'withInd playerSeason.events) \(eventInd /\ event) -> do
               let eventSetSumsWithInd = arr'withInd event.setSummaries
@@ -906,7 +905,7 @@ buildLegacySeasons = do
           pure { events, h2hs }
         let { events, h2hs } = res
         x'insert @"clmPlayerSeasons" (seasonId /\ clmId) { events, h2hs, sets }
-    x'assignAt @"clmEvents" seasonId seasonEvents
+    x'addAt @"clmEvents" seasonId seasonEvents
   pure unit
 
 buildSeasonJson
@@ -918,7 +917,7 @@ buildSeasonJson
   -> ClmV () x @@^-> ClmSeason'Json
 buildSeasonJson allSeasonIds allPlayerSeasons otherPlayerTags seasonId = do
   ranks <- x'lookup @"clmRanks" seasonId <#> may'or []
-  events <- x'extractAt @"clmEvents" seasonId <#> hm'vals
+  events <- x'valsAt @"clmEvents" seasonId
   players <- forM ranks \{ clmId } -> do
     player <- x'lookup @"clmPlayers" clmId >>=
       e'unwrap (ClmStE.MissingPlayer clmId)
@@ -969,7 +968,7 @@ buildClm newActions = runClm do
     addPlayerIdToClmId clmId playerId
   buildLegacySeasons
   buildCurrentSeasons spec
-  clmSeasonRanks <- x'extract @"clmRanks" <#> hm'entries
+  clmSeasonRanks <- x'entries @"clmRanks"
   let filtered = arr'filter ((<) 1 <<< arr'size <<< snd) clmSeasonRanks
   let allSeasonIds = arr'sort $ map fst filtered
   allPlayerSeasons <- map hs'vals <$> _'exec_ @(X'HashSet2D Int Int) do
@@ -978,7 +977,7 @@ buildClm newActions = runClm do
   otherPlayerTags <- map hs'vals <$> _'exec_ @(X'HashSet2D Int String) do
     forM_ (hm'keys allPlayerSeasons) \clmId -> do
       mainTag <- x'lookup @"clmPlayers" clmId <#> map _.gamerTag
-      usedTags <- x'extractAt @"usedTags" clmId <#> hs'vals
+      usedTags <- x'valsAt @"usedTags" clmId
       forM_ usedTags \tag -> when (Just tag /= mainTag) do _'consAt clmId tag
   git'ensureCleanLatest GitClient'Pages
   git'ensureCleanLatest GitClient'App
