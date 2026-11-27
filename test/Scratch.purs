@@ -5,7 +5,9 @@ import Node.Z.Prelude
 import Debug (traceM)
 import Effect.Unsafe (unsafePerformEffect)
 import Z.Z.AsyncIt (asyncIt'mk, asyncIt'sink)
-import Z.Z.Define.Instance (headEntriesAt, lookup, valsAt)
+import Z.Z.Debug (traceMJsStr)
+import Z.Z.Define.Default (defDefault)
+import Z.Z.Define.Instance (addAt, headEntriesAt, insert, lookup, valsAt)
 import Z.Z.Define.X
   ( class XMk
   , xAdd
@@ -13,6 +15,7 @@ import Z.Z.Define.X
   , xAssign
   , xClear
   , xClearAt
+  , xDelete
   , xEntries
   , xEntriesAt
   , xEval
@@ -23,27 +26,15 @@ import Z.Z.Define.X
   , xHeadSizeAt
   , xLookup
   , xLookupOr
-  , xRemove
   , xRun
   , xSize
   , xSizeAt
   )
-import Z.Z.Eff.Dict
-  ( XDict
-  , dict'collect
-  , dict'log
-  , eff'dict'addAt
-  , eff'dict'entriesAt
-  , eff'dict'headKeysAt
-  , eff'dict'insert
-  , eff'dict'keysAt
-  , eff'dict'new
-  , eff'dict'sizeAt
-  )
+import Z.Z.Eff.Dict (XDict, dict'collect)
 import Z.Z.Eff.Ref (XRef, XRef'W)
 import Z.Z.HashMap (hm2d'collect)
 import Z.Z.Id (IdentP'Full(..), _0, identP'els)
-import Z.Z.It (it'forM, it'forM_, it'maximum, it'minimum)
+import Z.Z.It (it'forM, it'forM_, it'maximum, it'minimum, it'range)
 import Z.Z.Run
   ( Future
   , RunS
@@ -131,7 +122,7 @@ main = do
   log "before or after"
   async'run (log <<< show) (log <<< show) runMain
   -}
-  traceM $ arr'collect [ 1, 2, 3 ]
+  traceM $ array [ 1, 2, 3 ]
   traceM $ list'collect [ 1, 2, 3 ]
   traceM $ hm2d'collect
     [ "a" /\ 1 /\ "a1"
@@ -150,8 +141,8 @@ main = do
     , ("a" /\ 2) /\ "a2"
     , ("a" /\ 3) /\ "a3"
     ]
-  traceM $ arr'concat $ map (\(a /\ ps) -> map ((/\) a) ps) $ hm'entries
-    $ map hm'entries
+  traceM $ arr'concat $ map (\(a /\ ps) -> map ((/\) a) ps) $ array
+    $ map array
     $ hm2d'collect
         [ "a" /\ 1 /\ "a1"
         , "a" /\ 2 /\ "a2"
@@ -164,9 +155,9 @@ main = do
         , "b" /\ 6 /\ "b6"
         , "b" /\ 7 /\ "b7"
         ]
-  traceM $ arr'collect $ list'collect [ 1, 2, 3 ]
-  traceM $ list'collect $ arr'collect $ list'collect [ 1, 2, 3 ]
-  traceM $ arr'collect $ list'collect $ arr'collect $ list'collect [ 1, 2, 3 ]
+  traceM $ array $ list'collect [ 1, 2, 3 ]
+  traceM $ list'collect $ array $ list'collect [ 1, 2, 3 ]
+  traceM $ array $ list'collect $ array $ list'collect [ 1, 2, 3 ]
   traceM $ decode @({ a :: Maybe (Maybe Int) }) $ "{ \"a\": null }"
   traceM $ decode @(Int /\ String) $ "[1234,\"asdf\"]"
   traceM $ decode @JsonDecodeError "{\"inj\":\"hello!\",\"at\":\"custom\"}"
@@ -178,30 +169,6 @@ main = do
   traceM $ identP'els $ 123 /\ "asf"
   traceM $ identP'els $ 123 /\ "asf" /\ true
   traceM $ identP'els $ 123 /\ "asf" /\ true /\ 1.77
-  d <- eff'dict'new @(Int /\ Boolean /\ String) @{ name :: String }
-  eff'dict'insert (123 /\ true /\ "asdf") { name: "Jimmy" } d
-  eff'dict'insert (123 /\ false /\ "fdsa") { name: "Bob" } d
-  eff'dict'insert (123 /\ false /\ "oooo") { name: "Oscar" } d
-  eff'dict'insert (123 /\ false /\ "nnnn") { name: "Nick" } d
-  eff'dict'insert (321 /\ false /\ "jjjj") { name: "Josh" } d
-  eff'dict'insert (555 /\ false /\ "rrrr") { name: "Ron" } d
-  eff'dict'insert (666 /\ false /\ "ssss") { name: "Steve" } d
-  eff'dict'insert (666 /\ true /\ "ffff") { name: "Frank" } d
-  eff'dict'addAt (IdentP'Full (666 /\ true /\ "ffff")) [ { name: "Frank" } ] d
-  traceM $ "a" /\ "b"
-  traceM $ "a" /\ "b" /\ "c"
-  traceM $ "a" /\ "b" /\ "c" /\ "d"
-  traceM =<< eff'dict'entriesAt (1000023 /\ false /\ _0) d
-  traceM =<< eff'dict'entriesAt (123 /\ false /\ _0) d
-  traceM =<< eff'dict'sizeAt (IdentP'Full $ 100003 /\ false /\ "oooo") d
-  traceM =<< eff'dict'sizeAt (IdentP'Full $ 123 /\ false /\ "oooo") d
-  traceM =<< eff'dict'sizeAt (123 /\ false /\ _0) d
-  traceM =<< eff'dict'sizeAt (123 /\ _0) d
-  traceM =<< eff'dict'sizeAt (_0) d
-  traceM =<< map ((<>) "_:") <$> eff'dict'keysAt (1000023 /\ false /\ _0) d
-  traceM =<< map ((<>) "_:") <$> eff'dict'keysAt (123 /\ false /\ _0) d
-  traceM =<< map ((==) false) <$> eff'dict'headKeysAt (123 /\ _0) d
-  traceM =<< map ((+) 1) <$> eff'dict'headKeysAt (_0) d
   let
     d2 = dict'collect
       [ (123 /\ true /\ "oooo") /\ { name: "Oscar" }
@@ -258,7 +225,7 @@ main = do
         xAssign @"r.b" "=P"
         xAddAt @"r.c" _0 [ 4 /\ "d" ]
         xAssign @"r.c" $ dict'collect [ 1 /\ "a", 2 /\ "b" ]
-        xRemove @"r.c" 2
+        xDelete @"r.c" 2
         xAddAt @"r.c" _0 [ 3 /\ "c" ]
         v1 <- xLookupOr @"r.c" "MISSING" 1
         v2 <- xLookupOr @"r.c" "MISSING" 2
@@ -297,7 +264,7 @@ main = do
       xHeadSizeAt @"hm" (1 /\ "a" /\ _0) >>= traceM
       xHeadSizeAt @"hm" (2 /\ _0) >>= traceM
       traceM "-------------------"
-      xRemove @"hm" (1 /\ "a" /\ true)
+      xDelete @"hm" (1 /\ "a" /\ true)
       traceM "-------------------"
       xSize @"hm" >>= traceM
       xSizeAt @"hm" (1 /\ _0) >>= traceM
@@ -309,5 +276,18 @@ main = do
       xHeadSizeAt @"hm" (1 /\ "a" /\ _0) >>= traceM
       xHeadSizeAt @"hm" (2 /\ _0) >>= traceM
       traceM "--------------------------------------"
-      ctxR'askAt @"hm" <#> unwrap <#> unwrap <#> dict'log <#>
+      ctxR'askAt @"hm" <#> unwrap <#> unwrap <#> traceMJsStr <#>
         unsafePerformEffect
+  traceM "-----------------------------------------------------------------"
+  traceMJsStr d2
+  traceM "-------------------"
+  traceMJsStr $ insert (999 /\ false /\ "jjjj") { name: "Josh" } d2
+  traceM "-------------------"
+  traceMJsStr d2
+  traceM "-------------------"
+  traceMJsStr $ addAt (999 /\ false /\ _0) [ "." /\ { name: "Josh" } ] d2
+  traceM $ array $ it'range 10 23
+  traceM $ defDefault @(Array Int)
+  traceM $ defDefault @String
+  traceM $ defDefault @Unit
+  traceM $ defDefault @(Maybe Number /\ String)

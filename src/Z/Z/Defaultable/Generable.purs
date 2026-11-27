@@ -24,9 +24,13 @@ import Data.List (List(..))
 import Data.Maybe as May
 import Data.Newtype (class Newtype, unwrap)
 import Data.Tuple.Nested (type (/\), (/\))
-import Effect (Effect)
 import Type.Proxy (Proxy(..))
-import Z.Z.Row (class Row'Mk, class Row'Mker, row'mker)
+import Z.Z.Row
+  ( class RowSummon
+  , class RowSummoner
+  , RowSummonMk
+  , rowSummoner
+  )
 
 data G2 :: forall @k1 @k2. k1 -> k2 -> Type
 data G2 t1 t2 = G2
@@ -73,6 +77,12 @@ instance Generable String _gdesc String where
 instance Generable Unit _gdesc Unit where
   mkGenerable = unit
 
+instance Generable Int _gdesc Int where
+  mkGenerable = 0
+
+instance Generable Boolean _gdesc Boolean where
+  mkGenerable = false
+
 instance Generable (Array a) _gdesc (Array a) where
   mkGenerable = []
 
@@ -113,32 +123,18 @@ instance Generable Int'Default1 _gdesc Int'Default1 where
   mkGenerable = Int'Default1 1
 
 instance
-  ( Row'Mker Rec''GDefault (Record row) Identity
+  ( RowSummoner (RowSummonMk row Rec''GDefault) (Record row) Unit Identity
   ) =>
   Generable (Record row) GDefault (Record row) where
-  mkGenerable = unwrap $ row'mker @Rec''GDefault @(Record row) @Identity
+  mkGenerable = unwrap $ rowSummoner @(RowSummonMk row Rec''GDefault) unit
 
-foreign import data Rec''GDefault :: Type
+foreign import data Rec''GDefault :: Symbol -> Type -> Row Type -> Type
 
 instance
   ( Generable focus GDefault focus
   ) =>
-  Row'Mk Rec''GDefault focus Identity where
-  row'mk _ = Identity (mkGenerable @focus @GDefault)
-
-instance
-  ( Row'Mker Rec''GEffDefault (Record row) Effect
-  ) =>
-  Generable (Record row) GEffDefault (Effect (Record row)) where
-  mkGenerable = row'mker @Rec''GEffDefault @(Record row) @Effect
-
-foreign import data Rec''GEffDefault :: Type
-
-instance
-  ( Generable focus GEffDefault (Effect focus)
-  ) =>
-  Row'Mk Rec''GEffDefault focus Effect where
-  row'mk _ = mkGenerable @focus @GEffDefault
+  RowSummon (Rec''GDefault p focus focusFull) focus Unit Identity where
+  rowSummon _ = Identity (mkGenerable @focus @GDefault)
 
 g
   :: forall @tag v

@@ -7,11 +7,6 @@ module Node.Z.CLM.Stats.Manager.Spec
 
 import Z.Prelude
 
-import Z.Z.X.Core (Def'Sel'Evaluable, Def'Sel'm, Def'Sel'result)
-import Z.Z.X.Readables.RW.HashMap (B'HashMap)
-import Z.Z.X.Readables.RW.HashSet (B'HashSet)
-import Z.Z.X.Readables.RW.Ref (B'Ref'nt)
-
 type Spec'Def :: forall k1. (Type -> Type -> k1) -> Row k1 -> Row k1
 type Spec'Def k r =
   ( eventSlugs :: B'HashSet k String
@@ -22,7 +17,7 @@ type Spec'Def k r =
   , doneUpdating :: B'HashSet k String
   , eventsToRefetch :: B'HashSet k String
   , tournamentNameOverrides :: B'HashMap k String String
-  , defaultSeasonId :: B'Ref'nt k Int'Default0 Int
+  , defaultSeasonId :: B'Ref k Int
   , undone :: B'HashSet k String
   | r
   )

@@ -4,45 +4,32 @@ module Z.Z.Eff.Dict
   , DictStage'Const
   , DictStage'Eff
   , Eff'Dict
+  , Eff'Writer(..)
+  , RDict
+  , RWriter
   , XDict
-  , dict'addDim
+  , XWriter
   , dict'collect
-  , dict'entriesAt
-  , dict'headEntriesAt
-  , dict'headKeysAt
-  , dict'headSizeAt
-  , dict'keysAt
-  , dict'log
-  , dict'lookup
-  , dict'sizeAt
-  , dict'subDictAt
-  , dict'valsAt
-  , eff'dict'addAt
-  , eff'dict'clearAt
-  , eff'dict'entriesAt
-  , eff'dict'freezeAt
-  , eff'dict'headEntriesAt
-  , eff'dict'headKeysAt
-  , eff'dict'headSizeAt
-  , eff'dict'insert
-  , eff'dict'keysAt
-  , eff'dict'lookup
-  , eff'dict'new
-  , eff'dict'remove
-  , eff'dict'sizeAt
-  , eff'dict'valsAt
   ) where
 
 import Prelude
 
 import Data.Argonaut.Encode (class EncodeJson, encodeJson)
-import Data.Maybe (Maybe)
-import Data.Tuple (fst, snd)
+import Data.Maybe (Maybe(..))
+import Data.Newtype (class Newtype, unwrap, wrap)
 import Data.Tuple.Nested (type (/\), over1, (/\))
 import Effect (Effect)
 import Effect.Unsafe (unsafePerformEffect)
 import Unsafe.Coerce (unsafeCoerce)
-import Z.Z.Core (JsAny, T2'0, T2'1, ffmap)
+import Z.Z.Core
+  ( JsAny
+  , T2'0
+  , arr'concatMaybes
+  , arr'range
+  , arr'size
+  , ffmap
+  , may'_
+  )
 import Z.Z.Defaultable (class Generable, GDefault)
 import Z.Z.Define.Instance
   ( class Def'Method
@@ -51,24 +38,30 @@ import Z.Z.Define.Instance
   , class Def'RWProperty
   , DefL'AddAt
   , DefL'ClearAt
+  , DefL'ConsAt
+  , DefL'Delete
   , DefL'EntriesAt
+  , DefL'Filter
   , DefL'HeadEntriesAt
   , DefL'HeadKeysAt
   , DefL'HeadSizeAt
   , DefL'Insert
   , DefL'Lookup
-  , DefL'Remove
+  , DefL'PushAt
   , DefL'SizeAt
+  , addAt
+  , entriesAt
   , instRWCallImpl
   , instRWGetImpl
+  , lookup
+  , sizeAt
   )
 import Z.Z.Define.X
-  ( class Def'MkM
+  ( class Def'FreezeM
+  , class Def'MkM
   , class RWTag'CanRead
   , class RWTag'CanWrite
   , DefL'Assign
-  , DefL'Freeze
-  , EffReader
   , EffReader'RW
   , RWTag'R
   )
@@ -78,7 +71,6 @@ import Z.Z.Id
   , class IdentP'FullOrPartial
   , class IdentP'FullOrPartialEntry
   , IdentP'Full(..)
-  , IdentP'Hole
   , IdentP'Rest
   , _0
   , id'jsVal
@@ -90,12 +82,16 @@ import Z.Z.Id
   )
 import Z.Z.It
   ( class Collectable
+  , class Concatable
   , class Iterable
-  , arr'collect
+  , Iterator
+  , array
+  , foldCat
   , forM
   , forM_
   , it'collect
-  , iterable'mk
+  , it'filter
+  , iter
   )
 import Z.Z.Json.Decode (class XDecodeJson, xDecodeJson)
 import Z.Z.Util (arr'first)
@@ -112,17 +108,29 @@ instance IdentP k => Def'MkM (Eff'Dict k v) Effect (Array (k /\ v)) where
     eff'dict'addAt _0 inits effDict
     pure effDict
 
---------------------
+instance IdentP k => Def'FreezeM (Eff'Dict k v) Effect (Dict k v) where
+  freezeMImpl = eff'dict'freezeAt _0
 
-eff'dict'insert :: forall @k @v. k -> v -> Eff'Dict k v -> Effect Unit
-eff'dict'insert = js_dict_insert
+--------------------
 
 instance
   RWTag'CanWrite rw =>
   Def'RWMethod rw DefL'Insert (Eff'Dict k v) (k /\ v) (Effect Unit) where
-  instRWCallImpl (k /\ v) = eff'dict'insert k v
+  instRWCallImpl (k /\ v) = js_dict_insert k v
 
 --------------------
+
+fullEntriesAt
+  :: forall @param ds it @k @v endOrRestK ent
+   . IdentP k
+  => Iterable it ent
+  => IdentP'FullOrPartialEntry param k v endOrRestK ent
+  => param
+  -> it
+  -> Dict'T ds k v
+  -> Iterator (k /\ v)
+fullEntriesAt param it _ = iter it <#> \ent ->
+  identP'unwrapEntry @param @k @v param ent
 
 eff'dict'addAt
   :: forall @param it @k @v endOrRestK ent
@@ -133,9 +141,8 @@ eff'dict'addAt
   -> it
   -> Eff'Dict k v
   -> Effect Unit
-eff'dict'addAt param it d = forM_ it \ent -> do
-  let k /\ v = identP'unwrapEntry @param @k @v param ent
-  eff'dict'insert k v d
+eff'dict'addAt param it d = forM_ (fullEntriesAt param it d) \(k /\ v) -> do
+  js_dict_insert k v d
 
 instance
   ( IdentP k
@@ -149,6 +156,24 @@ instance
 
 instance
   ( IdentP k
+  , IdentP'FullOrPartialEntry param k v endOrRestK v
+  , RWTag'CanWrite rw
+  ) =>
+  Def'RWMethod rw DefL'ConsAt (Eff'Dict k v) (param /\ v) (Effect Unit) where
+  instRWCallImpl (param /\ v) effD = eff'dict'addAt param [ v ] effD
+
+instance
+  ( IdentP k
+  , IdentP'FullOrPartialEntry param k v (IdentP'Rest Int) (Int /\ v)
+  , RWTag'CanWrite rw
+  ) =>
+  Def'RWMethod rw DefL'PushAt (Eff'Dict k v) (param /\ v) (Effect Unit) where
+  instRWCallImpl (param /\ v) effD = do
+    sizeAtParam <- instRWCallImpl @RWTag'R @DefL'SizeAt param effD
+    eff'dict'addAt param [ sizeAtParam /\ v ] effD
+
+instance
+  ( IdentP k
   , RWTag'CanWrite rw
   ) =>
   Def'RWMethod rw DefL'Assign (Eff'Dict k v) (Dict k v) (Effect Unit) where
@@ -159,11 +184,8 @@ instance
 
 --------------------
 
-instance
-  ( IdentP k
-  ) =>
-  Iterable (Dict k v) (k /\ v) where
-  iterable'mk = iterable'mk <<< dict'entriesAt @IdentP'Hole @k _0
+instance IdentP k => Iterable (Dict k v) (k /\ v) where
+  iter = iter <<< entriesAt _0
 
 instance IdentP k => Collectable Dict (k /\ v) (Dict k v) where
   collect it = unsafePerformEffect do
@@ -176,7 +198,7 @@ instance
   ) =>
   Functor (Dict k) where
   map :: forall a b. (a -> b) -> Dict k a -> Dict k b
-  map f d = dict'collect $ ffmap f $ iterable'mk d
+  map f d = dict'collect $ ffmap f $ iter d
 
 instance
   ( IdentP k
@@ -189,7 +211,7 @@ instance (IdentP k, XDecodeJson (k /\ v)) => XDecodeJson (Dict k v) where
     dict'collect <$> xDecodeJson @(Array (k /\ v)) json
 
 instance (IdentP k, EncodeJson (k /\ v)) => EncodeJson (Dict k v) where
-  encodeJson d = encodeJson $ arr'collect d
+  encodeJson d = encodeJson $ array d
 
 dict'collect
   :: forall it k v. IdentP k => Iterable it (k /\ v) => it -> Dict k v
@@ -202,21 +224,12 @@ type Dict'sel tsel k v = Dict'T (tsel DictStage'Eff DictStage'Const) k v
 type DictRes'sel :: (Type -> Type -> Type) -> Type -> Type
 type DictRes'sel tsel res = tsel (Effect res) res
 
-type T'dict'lookup tsel k v =
-  IdentP k => k -> Dict'sel tsel k v -> DictRes'sel tsel (Maybe v)
-
-eff'dict'lookup :: forall k v. T'dict'lookup T2'0 k v
-eff'dict'lookup k d = arr'first <$> entriesAtImpl (IdentP'Full k) d
-
-dict'lookup :: forall k v. T'dict'lookup T2'1 k v
-dict'lookup k = dict'adaptQuery (eff'dict'lookup k)
-
 instance
   ( IdentP k
   , RWTag'CanRead rw
   ) =>
   Def'RWMethod rw DefL'Lookup (Eff'Dict k v) k (Effect (Maybe v)) where
-  instRWCallImpl = eff'dict'lookup
+  instRWCallImpl k d = arr'first <$> entriesAtImpl (IdentP'Full k) d
 
 --------------------
 
@@ -229,18 +242,13 @@ entriesAtImpl
 entriesAtImpl param d =
   js_dict_entriesAt over1 (/\) (identP'fullOrPartialKeys @param @k param) d
 
-type T'dict'entriesAt tsel param k v =
-  forall restK
+eff'dict'entriesAt
+  :: forall @param @k @v restK
    . IdentP'FullOrPartial param k (IdentP'Rest restK)
   => param
-  -> Dict'sel tsel k v
-  -> DictRes'sel tsel (Array (restK /\ v))
-
-eff'dict'entriesAt :: forall @param @k @v. T'dict'entriesAt T2'0 param k v
+  -> Eff'Dict k v
+  -> Effect (Array (restK /\ v))
 eff'dict'entriesAt = entriesAtImpl @param @k
-
-dict'entriesAt :: forall @param @k @v. T'dict'entriesAt T2'1 param k v
-dict'entriesAt param = dict'adaptQuery (eff'dict'entriesAt param)
 
 instance
   ( IdentP'FullOrPartial param k (IdentP'Rest restK)
@@ -291,52 +299,10 @@ instance
   ( IdentP k
   , RWTag'CanRead rw
   ) =>
-  Def'RWMethod rw DefL'Remove (Eff'Dict k v) k (Effect Unit) where
+  Def'RWMethod rw DefL'Delete (Eff'Dict k v) k (Effect Unit) where
   instRWCallImpl = eff'dict'remove
 
 --------------------
-
-type T'dict'keysAt tsel param k v =
-  forall restK
-   . IdentP'FullOrPartial param k (IdentP'Rest restK)
-  => param
-  -> Dict'sel tsel k v
-  -> DictRes'sel tsel (Array restK)
-
-eff'dict'keysAt :: forall @param @k @v. T'dict'keysAt T2'0 param k v
-eff'dict'keysAt param d = map fst <$> eff'dict'entriesAt @param @k @v param d
-
-dict'keysAt :: forall @param @k @v. T'dict'keysAt T2'1 param k v
-dict'keysAt param = dict'adaptQuery (eff'dict'keysAt param)
-
---------------------
-
-type T'dict'valsAt tsel param k v =
-  forall restK
-   . IdentP'FullOrPartial param k (IdentP'Rest restK)
-  => param
-  -> Dict'sel tsel k v
-  -> DictRes'sel tsel (Array v)
-
-eff'dict'valsAt :: forall @param @k @v. T'dict'valsAt T2'0 param k v
-eff'dict'valsAt param d = map snd <$> eff'dict'entriesAt @param @k @v param d
-
-dict'valsAt :: forall @param @k @v. T'dict'valsAt T2'1 param k v
-dict'valsAt param = dict'adaptQuery (eff'dict'valsAt param)
-
---------------------
-
-type T'dict'headKeysAt tsel param k v =
-  forall nextK restK
-   . IdentP'FullOrPartial param k (IdentP'Rest (nextK /\ restK))
-  => (param -> Dict'sel tsel k v -> DictRes'sel tsel (Array nextK))
-
-eff'dict'headKeysAt :: forall @param @k @v. T'dict'headKeysAt T2'0 param k v
-eff'dict'headKeysAt param =
-  js_dict_keysAt $ identP'fullOrPartialKeys @param @k param
-
-dict'headKeysAt :: forall @param @k @v. T'dict'headKeysAt T2'1 param k v
-dict'headKeysAt param = dict'adaptQuery (eff'dict'headKeysAt param)
 
 instance
   ( IdentP'FullOrPartial param k (IdentP'Rest (nextK /\ restK))
@@ -347,30 +313,10 @@ instance
     (Eff'Dict k v)
     param
     (Effect (Array nextK)) where
-  instRWCallImpl = eff'dict'headKeysAt
+  instRWCallImpl param =
+    js_dict_keysAt $ identP'fullOrPartialKeys @param @k param
 
 --------------------
-
-type T'dict'headEntriesAt tsel param k v =
-  forall endOrRestK ent nextK restK param2
-   . IdentP'ConsPartial param k nextK param2 restK
-  => IdentP'FullOrPartialEntry param2 k v endOrRestK ent
-  => param
-  -> Dict'sel tsel k v
-  -> DictRes'sel tsel (Array (nextK /\ Array ent))
-
-eff'dict'headEntriesAt
-  :: forall @param @k @v. T'dict'headEntriesAt T2'0 param k v
-eff'dict'headEntriesAt param d = do
-  headKeys <- eff'dict'headKeysAt param d
-  forM headKeys \headKey -> do
-    let param2 = identP'consPartial @param @k param headKey
-    entries <- entriesAtImpl param2 d
-    pure $ headKey /\ entries
-
-dict'headEntriesAt :: forall @param @k @v. T'dict'headEntriesAt T2'1 param k v
-dict'headEntriesAt param = dict'adaptQuery
-  (eff'dict'headEntriesAt @param @k @v param)
 
 instance
   ( IdentP'ConsPartial param k nextK param2 restK
@@ -382,7 +328,12 @@ instance
     (Eff'Dict k v)
     param
     (Effect (Array (nextK /\ Array ent))) where
-  instRWCallImpl = eff'dict'headEntriesAt
+  instRWCallImpl param d = do
+    headKeys <- instRWCallImpl @rw @DefL'HeadKeysAt param d
+    forM headKeys \headKey -> do
+      let param2 = identP'consPartial @param @k param headKey
+      entries <- entriesAtImpl param2 d
+      pure $ headKey /\ entries
 
 --------------------
 
@@ -395,68 +346,23 @@ type T'dict'freezeAt tsel param k v =
 eff'dict'freezeAt :: forall @param @k @v. T'dict'freezeAt T2'0 param k v
 eff'dict'freezeAt param d = dict'collect <$> eff'dict'entriesAt param d
 
-dict'subDictAt :: forall @param @k @v. T'dict'freezeAt T2'1 param k v
-dict'subDictAt param = dict'adaptQuery (eff'dict'freezeAt param)
-
-dict'addDim
-  :: forall @k1 @k2 @v
-   . IdentP k1
-  => IdentP k2
-  => IdentP'FullOrPartial k1 (k1 /\ k2) (IdentP'Rest k2)
-  => Dict (k1 /\ k2) v
-  -> Dict k1 (Dict k2 v)
-dict'addDim dIn = dict'collect $ dict'headKeysAt _0 dIn <#> \k ->
-  k /\ dict'subDictAt k dIn
-
-instance
-  ( IdentP k
-  , RWTag'CanRead rw
-  ) =>
-  Def'RWProperty rw DefL'Freeze (Eff'Dict k v) (Effect (Dict k v)) where
-  instRWGetImpl = eff'dict'freezeAt _0
-
 --------------------
-
-type T'dict'sizeAt tsel param k v =
-  forall endOrRest
-   . IdentP'FullOrPartial param k endOrRest
-  => (param -> Dict'sel tsel k v -> tsel (Effect Int) Int)
-
-eff'dict'sizeAt :: forall @param @k @v. T'dict'sizeAt T2'0 param k v
-eff'dict'sizeAt param =
-  js_dict_sizeAt $ identP'fullOrPartialKeys @param @k param
-
-dict'sizeAt :: forall @param @k @v. T'dict'sizeAt T2'1 param k v
-dict'sizeAt param = dict'adaptQuery (eff'dict'sizeAt param)
 
 instance
   ( IdentP'FullOrPartial param k endOrRest
   , RWTag'CanRead rw
   ) =>
   Def'RWMethod rw DefL'SizeAt (Eff'Dict k v) param (Effect Int) where
-  instRWCallImpl = eff'dict'sizeAt
-
-eff'dict'headSizeAt :: forall @param @k @v. T'dict'sizeAt T2'0 param k v
-eff'dict'headSizeAt param =
-  js_dict_headSizeAt $ identP'fullOrPartialKeys @param @k param
-
-dict'headSizeAt :: forall @param @k @v. T'dict'sizeAt T2'1 param k v
-dict'headSizeAt param = dict'adaptQuery (eff'dict'sizeAt param)
+  instRWCallImpl param =
+    js_dict_sizeAt $ identP'fullOrPartialKeys @param @k param
 
 instance
   ( IdentP'FullOrPartial param k endOrRest
   , RWTag'CanRead rw
   ) =>
   Def'RWMethod rw DefL'HeadSizeAt (Eff'Dict k v) param (Effect Int) where
-  instRWCallImpl = eff'dict'headSizeAt
-
---------------------
-
-dict'adaptQuery :: forall k v a. (Eff'Dict k v -> Effect a) -> Dict k v -> a
-dict'adaptQuery q d = unsafePerformEffect (q (unsafeCoerce d))
-
-dict'log :: forall ds k v. Dict'T ds k v -> Effect Unit
-dict'log = js_dict_log
+  instRWCallImpl param =
+    js_dict_headSizeAt $ identP'fullOrPartialKeys @param @k param
 
 --------------------
 
@@ -467,9 +373,75 @@ type Eff'Dict = Dict'T DictStage'Eff
 type XDict :: Type -> Type -> Type
 type XDict k v = EffReader'RW (Eff'Dict k v)
 
+type RDict :: forall k1. (Type -> Type -> Type -> k1) -> Type -> Type -> k1
+type RDict tsel k v = tsel (Array (k /\ v)) (XDict k v) (Dict k v)
+
 type Dict = Dict'T DictStage'Const
 
+dictWithChanges
+  :: forall k v
+   . IdentP k
+  => Dict k v
+  -> (Eff'Dict k v -> Effect Unit)
+  -> Dict k v
+dictWithChanges init doEdits = unsafePerformEffect do
+  effD <- eff'dict'new
+  eff'dict'addAt _0 init effD
+  doEdits effD
+  eff'dict'freezeAt _0 effD
+
 instance
+  ( Eq v
+  , IdentP k
+  ) =>
+  Def'Method DefL'Insert (Dict k v) (k /\ v) (Dict k v) where
+  instCallImpl (k /\ v) d =
+    if lookup k d == Just v then d else dictWithChanges d $ js_dict_insert k v
+else instance
+  ( IdentP k
+  , Eq v
+  , Iterable it ent
+  , IdentP'FullOrPartialEntry param k v endOrRestK ent
+  ) =>
+  Def'Method DefL'AddAt (Dict k v) (param /\ it) (Dict k v) where
+  instCallImpl (param /\ it) d = res
+    where
+    isNew (k /\ v) = lookup k d /= Just v
+    ents = array $ it'filter isNew $ fullEntriesAt param it d
+    isSame = arr'size ents == 0
+    addEnts effD = forM_ ents \(k /\ v) -> js_dict_insert k v effD
+    res = if isSame then d else dictWithChanges d addEnts
+else instance
+  ( IdentP k
+  , Eq v
+  , IdentP'FullOrPartialEntry param k v endOrRestK v
+  ) =>
+  Def'Method DefL'ConsAt (Dict k v) (param /\ v) (Dict k v) where
+  instCallImpl (param /\ v) d = addAt param [ v ] d
+else instance
+  ( IdentP k
+  , Eq v
+  , IdentP'FullOrPartialEntry param k v (IdentP'Rest Int) (Int /\ v)
+  ) =>
+  Def'Method DefL'PushAt (Dict k v) (param /\ v) (Dict k v) where
+  instCallImpl (param /\ v) d = addAt param [ sizeAt param d /\ v ] d
+else instance IdentP k => Def'Method DefL'Delete (Dict k v) k (Dict k v) where
+  instCallImpl k d =
+    may'_ d (\_ -> dictWithChanges d $ eff'dict'remove k) $ lookup k d
+else instance
+  ( IdentP k
+  , IdentP'FullOrPartial param k (IdentP'Rest restK)
+  ) =>
+  Def'Method DefL'ClearAt (Dict k v) param (Dict k v) where
+  instCallImpl param d =
+    if sizeAt param d == 0 then d
+    else dictWithChanges d $ eff'dict'clearAt param
+else instance
+  ( IdentP k
+  ) =>
+  Def'Method DefL'Filter (Dict k v) (k /\ v -> Boolean) (Dict k v) where
+  instCallImpl pred d = dict'collect $ it'filter pred d
+else instance
   ( Def'RWMethod RWTag'R method (Eff'Dict k v) param (Effect res)
   ) =>
   Def'Method method (Dict k v) param res where
@@ -519,4 +491,35 @@ foreign import js_dict_insert
 foreign import js_dict_remove
   :: forall k v. Array String -> Eff'Dict k v -> Effect Unit
 
-foreign import js_dict_log :: forall ds k v. Dict'T ds k v -> Effect Unit
+newtype Eff'Writer w = Eff'Writer (Eff'Dict Int w)
+
+type XWriter :: Type -> Type
+type XWriter w = EffReader'RW (Eff'Writer w)
+
+type RWriter :: forall k. (Type -> Type -> Type -> k) -> Type -> k
+type RWriter tsel w = tsel Unit (XWriter w) w
+
+derive instance Newtype (Eff'Writer w) _
+
+instance Concatable w => Def'MkM (Eff'Writer w) Effect Unit where
+  mkMImpl _ = wrap <$> eff'dict'new @Int @w
+
+instance Concatable w => Def'FreezeM (Eff'Writer w) Effect w where
+  freezeMImpl effW = do
+    let effD = unwrap effW
+    size <- instRWCallImpl @RWTag'R @DefL'SizeAt _0 effD
+    ws <- arr'concatMaybes <$> forM (arr'range 0 size) \i ->
+      instRWCallImpl @RWTag'R @DefL'Lookup i effD
+    pure $ foldCat ws
+
+instance
+  ( Def'RWProperty rw property (Eff'Dict Int w) res
+  ) =>
+  Def'RWProperty rw property (Eff'Writer w) res where
+  instRWGetImpl = instRWGetImpl @rw @property <<< unwrap
+
+instance
+  ( Def'RWMethod rw method (Eff'Dict Int w) param res
+  ) =>
+  Def'RWMethod rw method (Eff'Writer w) param res where
+  instRWCallImpl param = instRWCallImpl @rw @method param <<< unwrap

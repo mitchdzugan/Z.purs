@@ -46,11 +46,13 @@ import Data.Int (fromNumber)
 import Data.List (List)
 import Data.Maybe (Maybe(..))
 import Data.Newtype (class Newtype, wrap)
+import Data.Symbol (class IsSymbol, reflectSymbol)
 import Data.Tuple (curry)
 import Data.Tuple.Nested (type (/\), (/\))
 import Data.Variant (Variant)
 import Foreign (Foreign)
 import Foreign.Object (Object)
+import Type.Proxy (Proxy(..))
 import Z.Z.Core
   ( JsError
   , PureJsError
@@ -65,9 +67,14 @@ import Z.Z.Core
   , obj'lookup
   )
 import Z.Z.Core as Z
-import Z.Z.It (forM, iterable'kv'mk, list'collect, obj'collect)
+import Z.Z.It (entries, forM, list'collect, obj'collect)
 import Z.Z.Passable (pass)
-import Z.Z.Row (class Row'Mk, class Row'Mker, row'mker)
+import Z.Z.Row
+  ( class RowSummon
+  , class RowSummoner
+  , RowSummonMk
+  , rowSummoner
+  )
 import Z.Z.Run (ctx'expand)
 import Z.Z.SorN (SorN)
 import Z.Z.Util (nth)
@@ -257,7 +264,7 @@ instance (XDecodeJson l, XDecodeJson r) => XDecodeJson (l /\ r) where
 instance XDecodeJson el => XDecodeJson (Object el) where
   xDecodeJson json = dec'wrapErrs (dec'named "ForeignObject") do
     obj <- caseJsonObject (dec'fail $ dec'typeMismatch "Object") pure json
-    obj'collect <$> forM (iterable'kv'mk obj) \(k /\ vJson) -> do
+    obj'collect <$> forM (entries obj) \(k /\ vJson) -> do
       dec'wrapErrs (dec'atKey k) do
         v <- xDecodeJson @el vJson
         pure (k /\ v)
@@ -271,7 +278,7 @@ decodeViaArray
   -> DecoderX x @@-> dest
 decodeViaArray ofArr name json = dec'wrapErrs (dec'named name) do
   arr <- caseJsonArray (dec'fail $ dec'typeMismatch "Array") pure json
-  ofArr <$> forM (iterable'kv'mk arr) \(ind /\ vJson) -> do
+  ofArr <$> forM (entries arr) \(ind /\ vJson) -> do
     dec'wrapErrs (dec'atIndex ind) $ xDecodeJson @el vJson
 
 instance XDecodeJson el => XDecodeJson (Array el) where
@@ -281,12 +288,12 @@ instance XDecodeJson el => XDecodeJson (List el) where
   xDecodeJson = decodeViaArray (list'collect) "List"
 
 instance
-  Row'Mker (Rec''XDecode) (Record r) (X''XDecode) =>
+  ( RowSummoner (RowSummonMk r Rec''XDecode) (Record r) (Object Json) X''XDecode
+  ) =>
   XDecodeJson (Record r) where
   xDecodeJson json = do
     obj <- caseJsonObject (dec'fail $ dec'typeMismatch "Object") pure json
-    r'run'' @"obj" obj
-      (ctx'expand (row'mker @(Rec''XDecode) @(Record r)))
+    ctx'expand (rowSummoner @(RowSummonMk r Rec''XDecode) obj)
 
 instance
   Variant'Mker Var''XDecode (Variant r) Json ((@@->) (DecoderX ())) =>
@@ -304,26 +311,33 @@ instance Show JsonDecodeError where
 
 -------------------------------------------------------------------
 
-foreign import data Rec''XDecode :: Row Type -> Type
+foreign import data Rec''XDecode :: Symbol -> Type -> Row Type -> Type
 
-type X''XDecode = (@@->) (DecoderX (obj :: X'R (Object Json)))
+type X''XDecode = (@@->) (DecoderX ())
 
 instance
   ( XDecodeJson focus
+  , IsSymbol p
   ) =>
-  Row'Mk (Rec''XDecode) (Maybe focus) (X''XDecode) where
-  row'mk key = do
-    jsonObj <- x'extract @"obj"
+  RowSummon (Rec''XDecode p (Maybe focus) pRow)
+    (Maybe focus)
+    (Object Json)
+    X''XDecode where
+  rowSummon jsonObj = do
+    let key = reflectSymbol (Proxy @p)
     dec'wrapErrs (dec'atKey key) do
       let removeNull = caseJsonNull true (const false)
       let jsonOr_ = may'filter removeNull $ obj'lookup key jsonObj
-      may'_ (pure Nothing) (map Just <<< xDecodeJson @focus) jsonOr_
+      case jsonOr_ of
+        Just ji -> Just <$> xDecodeJson @focus ji
+        _ -> pure Nothing
 else instance
   ( XDecodeJson focus
+  , IsSymbol p
   ) =>
-  Row'Mk (Rec''XDecode) focus (X''XDecode) where
-  row'mk key = do
-    jsonObj <- x'extract @"obj"
+  RowSummon (Rec''XDecode p focus pRow) focus (Object Json) X''XDecode where
+  rowSummon jsonObj = do
+    let key = reflectSymbol (Proxy @p)
     dec'wrapErrs (dec'atKey key) do
       let jsonOr_ = obj'lookup key jsonObj
       may'_

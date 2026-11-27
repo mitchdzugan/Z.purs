@@ -7,7 +7,6 @@ module Z.Z.AsyncIt
 import Prelude
 
 import Control.Monad.Rec.Class (Step(..), tailRecM)
-import Debug (traceM)
 import Effect (Effect)
 import Effect.Unsafe (unsafePerformEffect)
 import Unsafe.Coerce (unsafeCoerce)
@@ -28,7 +27,6 @@ asyncIt'sink
   -> ThenableR Tag'Async r acc
 asyncIt'sink init it handle = do
   rawIt <- pure unit <#> \_ -> unsafePerformEffect $ rawAsyncIt'start it
-  traceM { rawIt }
   flip tailRecM init \acc -> do
     { value, done } <- js_rawAsyncIt_next rawIt
     if done then pure (Done acc) else Loop <$> handle acc value

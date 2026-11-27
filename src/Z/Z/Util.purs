@@ -54,7 +54,7 @@ import Type.Proxy as Proxy
 import Z.Z.Core (arr'drop, arr'size, arr'take, eOr'_)
 import Z.Z.Core as Z
 import Z.Z.Id (class Identable, id'of)
-import Z.Z.It (arr'collect, iterable'kv'mk, obj'collect)
+import Z.Z.It (array, entries, obj'collect)
 import Z.Z.Variant
   ( var'default
   , var'encode
@@ -97,7 +97,7 @@ jsonVals :: Arg.Json -> Array Arg.Json
 jsonVals = Arg.caseJsonObject [] FO.values
 
 jsonPairs :: Arg.Json -> Array (Tup.Tuple String Arg.Json)
-jsonPairs = Arg.caseJsonObject [] (arr'collect <<< iterable'kv'mk)
+jsonPairs = Arg.caseJsonObject [] (array <<< entries)
 
 jsonSortedPairs :: Arg.Json -> Array (Tup.Tuple String Arg.Json)
 jsonSortedPairs a = arr'sortWith fst $ jsonPairs a

@@ -355,7 +355,7 @@ runClm m = do
         legacyBlob."IDENT_CLM_IDS"
       pure $ sOrN ggId /\ clmId
   playerIdsByClmId <- _'exec_ @(X'HashSet2D Int SorN) do
-    forM_ (hm'entries clmIdByPlayerId) \(pId /\ clmId) -> _'consAt clmId pId
+    forM_ clmIdByPlayerId \(pId /\ clmId) -> _'consAt clmId pId
   nowMS'number <- x'nowMS'number
   let buildMetaPath = pagesCOPath /./ "build.json"
   lastBuildMeta <- x'decodeTextFile @ClmBuildMeta buildMetaPath # e'try <#> hush
@@ -430,7 +430,7 @@ addRanks seasonId ratingData = do
     getRating = \r -> floor $ 10.0 * (getPercentile r)
   when (arr'size rated > 1) do
     ranks <- _'exec_ @(X'Vector ClmSeason'Player) do
-      s'eval 0 $ forM_ (arr'withInd sortedRatingData) \pair -> do
+      s'eval 0 $ forM_ (entries sortedRatingData) \pair -> do
         let seasonOrd /\ ratingData = pair
         let { clmId, prEvents, lastEvent, chars, wins, losses } = ratingData
         let hasRequirements = clm'hasReq'prEvents ratingData
@@ -457,16 +457,16 @@ buildCurrentSeasons :: forall x. Spec.Spec -> ClmV () x @@^-> Unit
 buildCurrentSeasons spec = do
   seasonH2hEvents <- getH2hData spec true
   forM_ seasonH2hEvents \(seasonId /\ h2hEvents) -> runSeason do
-    let eventList = arr'sortWith (\e -> e.tournament.date) $ hm'vals h2hEvents
-    forM_ eventList \event -> x'withReturn \xReturn'outer -> do
+    let eventL = arr'sortWith _.tournament.date $ array $ vals h2hEvents
+    forM_ eventL \event -> x'withReturn \xReturn'outer -> do
       isSingles <- x'withReturn \xReturn -> do
-        forM_ (hm'vals event.entrants) \entrant -> do
+        forM_ (vals event.entrants) \entrant -> do
           when (arr'size entrant.participants > 1) $ xReturn false
         pure true
       when (not isSingles) $ xReturn'outer unit
       let prIneligible = hs'has event.slug spec.ineligibleSlugs
 
-      forM_ (hm'vals event.entrants) \entrant -> do
+      forM_ (vals event.entrants) \entrant -> do
         let { participant, standing } = entrant
         let { player } = participant
         isMask /\ clmId <- getClmIdForEvent spec event player
@@ -539,7 +539,7 @@ buildCurrentSeasons spec = do
               x'consAt @"prEventIds" clmIdW eventId
             forM_ set.games \game -> do
               let { selections, entrant1Score, entrant2Score } = game
-              forM_ (hm'entries selections) \(pkey /\ selection) -> do
+              forM_ selections \(pkey /\ selection) -> do
                 let clmId = pair'get pkey $ clmId1 ~ clmId2
                 let may'score = pair'get pkey $ entrant1Score ~ entrant2Score
                 let sggCharId = selection.character.id
@@ -813,7 +813,7 @@ buildLegacySeasons = do
       whenJust (lookupPlayerSeason clmId seasonId) \playerSeason -> do
         res /\ sets <- x'run_ @"sets" @(X'HashMap SorN ClmPlayer'Season'Set) do
           h2hs <- _'exec_ @(X'Vector ClmPlayer'Season'H2h) do
-            forM_ (arr'withInd playerSeason.h2hs) \(h2hInd /\ h2h) -> do
+            forM_ (entries playerSeason.h2hs) \(h2hInd /\ h2h) -> do
               opponent <- x'withReturn \x'return -> do
                 forM_ h2h.sets \setData -> do
                   let { setInfo } = setData
@@ -832,7 +832,7 @@ buildLegacySeasons = do
                   , "melee-singles"
                   ]
               let usedSets = arr'remove ((==) ignoredSlug <<< _.slug) h2h.sets
-              setIds <- forM (arr'withInd usedSets) \(setInd /\ setData) -> do
+              setIds <- forM (entries usedSets) \(setInd /\ setData) -> do
                 let { setInfo, slug } = setData
                 eventId <- hm'lookup slug eventIdBySlug
                   # e'unwrap (ClmStE.MissingLegacyEventId seasonId slug)
@@ -862,9 +862,9 @@ buildLegacySeasons = do
           setByEventAndRound <- x'vals @"sets" <#>
             keyBy (\s -> s.eventId /\ s.round)
           events <- _'exec_ @(X'Vector ClmPlayer'Season'Event) do
-            forM_ (arr'withInd playerSeason.events) \(eventInd /\ event) -> do
-              let eventSetSumsWithInd = arr'withInd event.setSummaries
-              setIds <- forM eventSetSumsWithInd \(setInd /\ setSummary) -> do
+            forM_ (entries playerSeason.events) \(eventInd /\ event) -> do
+              setIds <- forM (entries event.setSummaries) \setData -> do
+                let setInd /\ setSummary = setData
                 setId <- x'withReturn \x'return -> do
                   whenJust (setSummary.id <#> sOrN) x'return
                   let setKey = sOrN event.event.eventId /\ setSummary.round
@@ -927,7 +927,7 @@ buildSeasonJson allSeasonIds allPlayerSeasons otherPlayerTags seasonId = do
     pure $ rec'set @"socials" socials player
   let playersById = keyBy _.clmId players
   allOtherPlayerTags <- _'exec_ @(X'Vector (Int /\ Array String)) do
-    forM_ (hm'keys allPlayerSeasons) \clmId -> do
+    forM_ (keys allPlayerSeasons) \clmId -> do
       mainGamerTagOr_ <- x'lookup @"clmPlayers" clmId <#> map _.gamerTag
       let otherTags = may'or [] $ hm'lookup clmId otherPlayerTags
       let seasonPlayer = hm'lookup clmId playersById
@@ -942,7 +942,7 @@ buildSeasonJson allSeasonIds allPlayerSeasons otherPlayerTags seasonId = do
     , events
     , players
     , otherPlayerTags: allOtherPlayerTags
-    , otherPlayerSeasons: hm'entries $ allPlayerSeasons <#> removeCurrSeasonId
+    , otherPlayerSeasons: array $ allPlayerSeasons <#> removeCurrSeasonId
     , otherSeasons: removeCurrSeasonId allSeasonIds
     }
 
@@ -952,7 +952,7 @@ buildPlayerSeasonJson seasonId clmId = do
   playerSeason <- x'lookup @"clmPlayerSeasons" (seasonId /\ clmId) >>=
     e'unwrap (ClmStE.MissingPlayerSeason seasonId clmId)
   pure
-    { sets: hm'vals playerSeason.sets
+    { sets: array $ vals playerSeason.sets
     , events: playerSeason.events
     , h2hs: playerSeason.h2hs
     }
@@ -964,7 +964,7 @@ buildClm
 buildClm newActions = runClm do
   actionData <- getActions newActions false
   let spec = Act.buildSpec $ actionData.manual <> actionData.auto
-  forM_ (hm'entries spec.clmIdByPlayerId) \(clmId /\ playerId) ->
+  forM_ spec.clmIdByPlayerId \(clmId /\ playerId) ->
     addPlayerIdToClmId clmId playerId
   buildLegacySeasons
   buildCurrentSeasons spec
@@ -975,7 +975,7 @@ buildClm newActions = runClm do
     forM_ filtered \(seasonId /\ ranks) -> forM_ ranks \{ clmId } -> do
       _'consAt clmId seasonId
   otherPlayerTags <- map hs'vals <$> _'exec_ @(X'HashSet2D Int String) do
-    forM_ (hm'keys allPlayerSeasons) \clmId -> do
+    forM_ (keys allPlayerSeasons) \clmId -> do
       mainTag <- x'lookup @"clmPlayers" clmId <#> map _.gamerTag
       usedTags <- x'valsAt @"usedTags" clmId
       forM_ usedTags \tag -> when (Just tag /= mainTag) do _'consAt clmId tag
@@ -995,7 +995,7 @@ buildClm newActions = runClm do
     e'map (ClmStE.WriteSeasonJson seasonId) $
       x'encodeTextFileP (seasonPath seasonId) seasonJson
   x'out "Saving Players"
-  forM_ (hm'entries allPlayerSeasons) \(clmId /\ seasonIds) -> do
+  forM_ allPlayerSeasons \(clmId /\ seasonIds) -> do
     forM_ seasonIds \seasonId -> do
       playerSeasonJson <-
         buildPlayerSeasonJson seasonId clmId

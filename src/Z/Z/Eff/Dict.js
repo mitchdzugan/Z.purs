@@ -109,7 +109,3 @@ export const js_dict_keysAt = (pkeys) => (dict) => () => {
     data.f == 1 ? [undefined] : Object.values(data).map((dataAt) => dataAt[3]),
   );
 };
-
-export const js_dict_log = (dict) => () => {
-  console.log(JSON.stringify(dict));
-};

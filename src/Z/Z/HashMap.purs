@@ -34,9 +34,10 @@ import Z.Z.It
   ( class Collectable
   , class Iterable
   , Object'Els
+  , array
   , collect
   , it'collect
-  , iterable'mk
+  , iter
   , objEls'collect
   )
 import Z.Z.Json.Decode (class XDecodeJson)
@@ -62,8 +63,8 @@ instance (Z.EncodeJson (HM'El k v)) => Z.EncodeJson (HashMap k v) where
   encodeJson = Z.encodeJson <<< Z.unwrap
 
 instance Iterable (HashMap k v) (k /\ v) where
-  iterable'mk it =
-    map (\r -> r.k /\ r.v) $ iterable'mk $ Z.unwrap $ Z.unwrap it
+  iter it =
+    map (\r -> r.k /\ r.v) $ iter $ Z.unwrap $ Z.unwrap it
 
 instance
   Identable k =>
@@ -124,14 +125,14 @@ hm'vals (HashMap hm) = Bin.bin'vals hm <#> \{ v } -> v
 --------------------------------- MUTABLE ------------------------------------
 
 hm'merge :: forall @k @v. Identable k => Array (HashMap k v) -> HashMap k v
-hm'merge hms = hm'collect $ arr'concat $ map hm'entries hms
+hm'merge hms = hm'collect $ arr'concat $ map array hms
 
 hm'insert
   :: forall @k @v. Eq v => Identable k => k -> v -> HashMap k v -> HashMap k v
 hm'insert k v hm = if willNotChange then hm else rebuilt unit
   where
   willNotChange = Just v == hm'lookup k hm
-  rebuilt _ = hm'collect $ arr'concat [ hm'entries hm, [ k /\ v ] ]
+  rebuilt _ = hm'collect $ arr'concat [ array hm, [ k /\ v ] ]
 
 hm'remove
   :: forall @k @v. Identable k => k -> HashMap k v -> HashMap k v
@@ -140,13 +141,11 @@ hm'remove k hm = if willNotChange then hm else rebuilt unit
   willNotChange = isNothing $ hm'lookup k hm
   kString = ident'key k
   pred (kIn /\ _) = ident'key kIn == kString
-  rebuilt _ = hm'collect $ arr'remove pred $ hm'entries hm
+  rebuilt _ = hm'collect $ arr'remove pred $ array hm
 
 hm'replace
   :: forall @k @v. Eq v => Identable k => k -> v -> HashMap k v -> HashMap k v
-hm'replace k v hm = if lacksK then hm else hm'insert k v hm
-  where
-  lacksK = isNothing $ hm'lookup k hm
+hm'replace k v = hm'alter k $ map $ const v
 
 hm'alter
   :: forall @k @v
@@ -173,4 +172,4 @@ hm'modify k f = hm'alter k $ map f
 --------------------------------------------------------------------
 
 instance (Ord k, Ord v, Identable k) => Ord (HashMap k v) where
-  compare a b = compare (hm'entries a) (hm'entries b)
+  compare a b = compare (array a) (array b)

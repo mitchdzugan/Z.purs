@@ -7,8 +7,10 @@ module Z.Z.Core
   , (?)
   , AntiUnit
   , Eff'At(..)
+  , Immediate(..)
   , JsAny
   , JsError(..)
+  , Lazy(..)
   , Object
   , P
   , ParseError
@@ -39,9 +41,9 @@ module Z.Z.Core
   , arr'size
   , arr'slice
   , arr'take
-  , arr'withInd
   , class C'Relate
   , class ConsSymbol
+  , class LazyVal
   , class Numberable
   , class Proxyable
   , class Resulting
@@ -63,6 +65,7 @@ module Z.Z.Core
   , fromPureJsError
   , fromPureParseError
   , idLens
+  , im
   , inc
   , ini'stringify
   , int'romanNumeral
@@ -76,12 +79,12 @@ module Z.Z.Core
   , jsonFromForeign
   , jsonRmNils
   , jsonStr
+  , lazyVal
+  , lz
   , mapL
   , may'_
-  , may'__
   , may'filter
   , may'or
-  , may'or_
   , may'remove
   , may'remove_
   , may'toArray
@@ -564,17 +567,11 @@ objST'peek = ObjSt.peek
 objST'has :: forall t581 r583. String -> STObject r583 t581 -> ST r583 Boolean
 objST'has k o = May.isJust <$> ObjSt.peek k o
 
-may'or :: forall a. a -> May.Maybe a -> a
-may'or = May.fromMaybe
+may'or :: forall @lz a. LazyVal lz a => lz -> May.Maybe a -> a
+may'or la = May.fromMaybe' $ lazyVal la
 
-may'or_ :: forall a. (Unit -> a) -> May.Maybe a -> a
-may'or_ = May.fromMaybe'
-
-may'_ :: forall a b. b -> (a -> b) -> May.Maybe a -> b
-may'_ = May.maybe
-
-may'__ :: forall a b. (Unit -> b) -> (a -> b) -> May.Maybe a -> b
-may'__ = May.maybe'
+may'_ :: forall @lz a b. LazyVal lz b => lz -> (a -> b) -> May.Maybe a -> b
+may'_ lb = May.maybe' $ lazyVal lb
 
 eOr'_ :: forall e v a. (e -> a) -> (v -> a) -> Eor.Either e v -> a
 eOr'_ = Eor.either
@@ -596,9 +593,6 @@ may'remove_ = may'filter $ not <<< ((==) default)
 
 foreign import js_arrWithInd
   :: forall v. (v -> Int -> v TupN./\ Int) -> Array v -> Array (Int TupN./\ v)
-
-arr'withInd :: forall v. Array v -> Array (Int TupN./\ v)
-arr'withInd = js_arrWithInd TupN.(/\)
 
 arr'slice :: forall a. Int -> Int -> Array a -> Array a
 arr'slice = Arr.slice
@@ -781,3 +775,29 @@ pure2 v = pure (pure v)
 
 unsafeRunEffM :: forall m a. Monad m => Effect a -> m a
 unsafeRunEffM eff = pure unit <#> \_ -> unsafePerformEffect eff
+
+------
+
+newtype Lazy a = Lazy (Unit -> a)
+
+derive instance Newtype (Lazy a) _
+
+lz :: forall a. (Unit -> a) -> Lazy a
+lz = Lazy
+
+newtype Immediate a = Immediate a
+
+derive instance Newtype (Immediate a) _
+
+im :: forall a. a -> Immediate a
+im = Immediate
+
+class LazyVal vIn vOut | vIn -> vOut where
+  lazyVal :: vIn -> Unit -> vOut
+
+instance LazyVal (Lazy a) a where
+  lazyVal = unwrap
+else instance LazyVal (Immediate a) a where
+  lazyVal v _ = unwrap v
+else instance LazyVal a a where
+  lazyVal v _ = v

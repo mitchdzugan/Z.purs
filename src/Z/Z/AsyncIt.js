@@ -20,12 +20,11 @@ export const js_new_asyncIt = () => {
     });
   nextPromise = refreshNextPromise();
   const next = async () => {
-    if (isDone && !q[0]) {
-      return { done: true };
-    }
-    if (!q[0]) {
+    while (!q[0]) {
+      if (isDone) {
+        return { done: true };
+      }
       await nextPromise;
-      return await next();
     }
     const { v } = q[0];
     deq(q);

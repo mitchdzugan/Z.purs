@@ -69,7 +69,7 @@ mkInis addedMods = sync'x do
   dataByModGroup <- _'exec_ @(X'HashMap2D IniModGroup String String) do
     forM_ mods \mod -> _'insert (iniModGroupWithK mod) (iniModV mod)
   fileDataByFile <- _'exec_ @(X'HashMap2D String String (Object String)) do
-    forM_ (hm'entries dataByModGroup) \(modGroup /\ groupData) -> do
+    forM_ dataByModGroup \(modGroup /\ groupData) -> do
       _'insert (modGroupKey modGroup) $ obj'collect groupData
   pure $ obj'collect $ fileDataByFile <#> obj'collect
 

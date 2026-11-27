@@ -29,10 +29,10 @@ launchAndRecord = do
         w "[Gecko_Enabled]" *> forM_ geckoEnables w *> w ""
         w "[Gecko_Disabled]" *> forM_ geckoDisables w *> w ""
     x'writeTextFileP gsFile gameSettingsStr !#! WriteGameSettings
-    texturePathsWithInd <- r'ask <#> \r -> arr'withInd r.texturePaths
+    texturePathsEntries <- r'ask <#> \r -> entries r.texturePaths
     let texturesDir = userDir /./ "Load" /./ "Textures"
     x'mkdirP texturesDir !#! IoError
-    forM_ texturePathsWithInd \(ind /\ texturePath) -> do
+    forM_ texturePathsEntries \(ind /\ texturePath) -> do
       whenM (x'isDirectory texturePath <#> not) do
         e'fail $ InvalidTexturePath $ pathStr texturePath
       let symlinkDst = texturesDir /./ ("tx_link" <:> ind)
@@ -117,7 +117,7 @@ xRun args = do
       , ffmpegBin: "ffmpeg"
       }
   x'argParse "slp-rec" (slpRecInfo wd) args \opts -> do
-    let optConfigs = arr'collect $ g_ @"!.configPaths" opts
+    let optConfigs = array $ g_ @"!.configPaths" opts
     let noOptConfigs = arr'size optConfigs == 0
     let baseConfigPath = show $ cfgPath /./ "config"
     let configs = if noOptConfigs then [ baseConfigPath ] else optConfigs
@@ -140,7 +140,7 @@ mergeMListOps l _ = l
 
 arrMergeListOpts
   :: forall a it. Iterable it (ListOp a) => List a -> it -> Array a
-arrMergeListOpts a b = arr'collect $ mergeListOps a b
+arrMergeListOpts a b = array $ mergeListOps a b
 
 updateEnv :: Path -> RecordConfig -> EnvBuildState -> EnvBuildState
 updateEnv path cfg st =

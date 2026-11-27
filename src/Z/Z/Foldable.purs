@@ -33,7 +33,6 @@ import Z.Z.Core
   ( class Numberable
   , arr'concat
   , arr'size
-  , arr'withInd
   , may'or
   , numberable'toNumber
   , zScoreToPercentile
@@ -42,7 +41,6 @@ import Z.Z.Core
 import Z.Z.HashMap
   ( HashMap
   , hm'collect
-  , hm'entries
   , hm'lookup
   , hm'vals
   , hm2d'collect
@@ -51,12 +49,12 @@ import Z.Z.HashSet (HashSet, hs'collect, hs'has)
 import Z.Z.Id (class Identable, IdV, Idented, ident'get, idented'mk, idented'v)
 import Z.Z.It
   ( class Iterable
-  , arr'collect
+  , array
   , collect
   , it'some
   , it'sum
   , it'withInd
-  , iterable'mk
+  , iter
   , list'collect
   )
 import Z.Z.Util (arr'sortBy)
@@ -68,10 +66,10 @@ keyBy
   => (v -> k)
   -> it
   -> HashMap k v
-keyBy toKey coll = collect @HashMap $ iterable'mk coll <#> \v -> toKey v /\ v
+keyBy toKey coll = collect @HashMap $ iter coll <#> \v -> toKey v /\ v
 
 arr'idented :: forall it v. Iterable it v => it -> Array (Idented v)
-arr'idented a = uncurry idented'mk <$> (arr'withInd $ arr'collect a)
+arr'idented a = uncurry idented'mk <$> (array $ it'withInd a)
 
 groupBy
   :: forall it k v
@@ -89,7 +87,7 @@ hm'mapSomeKeys
   => (k1 -> Maybe k2)
   -> HashMap k1 v
   -> HashMap k2 v
-hm'mapSomeKeys mapKey hm = collect @HashMap $ it'some $ iterable'mk hm <#>
+hm'mapSomeKeys mapKey hm = collect @HashMap $ it'some $ iter hm <#>
   \(k1 /\ v) -> mapKey k1 <#> \k2 -> k2 /\ v
 
 newtype SorterF a s = SorterF
@@ -134,7 +132,7 @@ sorter'groups = runExists useSorter
       entryS = \(idented /\ _) -> idented'v idented
       compareEntries = \e1 e2 -> compareS (entryS e1) (entryS e2)
     in
-      map snd $ arr'sortBy compareEntries $ hm'entries $ groupBy identedS arr
+      map snd $ arr'sortBy compareEntries $ array $ groupBy identedS arr
 
 multisort'impl :: forall a. List (Sorter a) -> Array a -> Array a
 multisort'impl Nil arr = arr
@@ -143,13 +141,13 @@ multisort'impl (Cons s s'rest) arr = arr'concat
 
 multisort :: forall it v. Iterable it v => Array (Sorter v) -> it -> Array v
 multisort sorters coll =
-  multisort'impl (list'collect sorters) $ arr'collect coll
+  multisort'impl (list'collect sorters) $ array coll
 
 withMultisortInd
   :: forall it v. Iterable it v => Array (Sorter v) -> it -> Array (Int /\ v)
 withMultisortInd sorters coll =
   let
-    arr = arr'collect coll
+    arr = array coll
   in
     js_withNewInds (/\) arr (multisort $ sorters <#> sorter'adapt _.el)
 
@@ -176,7 +174,7 @@ statsBy
   :: forall it v n. Iterable it v => Numberable n => (v -> n) -> it -> Stats
 statsBy toN coll =
   let
-    nums = arr'collect coll <#> numberable'toNumber <<< toN
+    nums = array coll <#> numberable'toNumber <<< toN
     size = numberable'toNumber (arr'size nums)
     avg = it'sum nums / size
     variances = nums <#> \n -> pow (n - avg) 2.0

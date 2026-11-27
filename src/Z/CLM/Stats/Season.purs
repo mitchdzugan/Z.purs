@@ -42,7 +42,7 @@ legacySeasonProps = hm'collect
 
 seasonId'props :: Int -> ClmSeason'Props
 seasonId'props seasonId =
-  may'or_ generateProps $ hm'lookup seasonId legacySeasonProps
+  may'or (lz generateProps) $ hm'lookup seasonId legacySeasonProps
   where
   generateProps _ =
     let

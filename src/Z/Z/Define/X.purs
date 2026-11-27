@@ -1,8 +1,6 @@
 module Z.Z.Define.X
   ( DefL'Assign
-  , DefL'Freeze
   , DefM'Assign
-  , DefP'Freeze
   , EffReader'R
   , EffReader'RW
   , EffReader'W
@@ -11,23 +9,37 @@ module Z.Z.Define.X
   , RWTag'RW
   , RWTag'W
   , RWableEffReader(..)
+  , Rec''XClone
   , Rec''XFreeze
   , Rec''XMk
+  , XFrozen
+  , XParam
+  , XX
+  , class Def'CloneM
+  , class Def'FreezeM
   , class Def'MkM
   , class RWTag'CanRead
   , class RWTag'CanWrite
+  , class XClone
   , class XFreeze
   , class XInstFn
   , class XMethod
   , class XMk
   , class XProperty
+  , cloneMImpl
+  , freezeMImpl
   , mkMImpl
   , xAdd
   , xAddAt
+  , xAlter
   , xAssign
   , xCall
   , xClear
   , xClearAt
+  , xCloneImpl
+  , xCons
+  , xConsAt
+  , xDelete
   , xEntries
   , xEntriesAt
   , xEval
@@ -37,6 +49,7 @@ module Z.Z.Define.X
   , xFreeze
   , xFreezeImpl
   , xGet
+  , xHas
   , xHeadEntries
   , xHeadEntriesAt
   , xHeadKeys
@@ -47,9 +60,11 @@ module Z.Z.Define.X
   , xInstFn
   , xLookup
   , xLookupOr
-  , xLookupOr_
   , xMkImpl
-  , xRemove
+  , xModify
+  , xPush
+  , xPushAt
+  , xReplace
   , xRun
   , xRun_
   , xSize
@@ -59,7 +74,7 @@ module Z.Z.Define.X
 import Prelude
 
 import Data.Lens (Forget)
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), isJust)
 import Data.Newtype (class Newtype, unwrap, wrap)
 import Data.Symbol (class IsSymbol)
 import Data.Tuple (curry, snd)
@@ -69,7 +84,13 @@ import Effect.Unsafe (unsafePerformEffect)
 import Prim.Row (class Cons)
 import Z.EXTERNAL.BARLOW.Barlow.Construction (class ConstructBarlow)
 import Z.EXTERNAL.BARLOW.Barlow.Parser (class ParseSymbol)
-import Z.Z.Core (unsafeRunEffM)
+import Z.Z.Core
+  ( class ConsSymbol
+  , class LazyVal
+  , lazyVal
+  , rec'get
+  , unsafeRunEffM
+  )
 import Z.Z.Define.Default (class Def'Default, defDefault)
 import Z.Z.Define.Instance
   ( class Def'Method
@@ -78,30 +99,32 @@ import Z.Z.Define.Instance
   , class Def'RWProperty
   , class InstFn
   , DefL'Method
-  , DefL'Property
   , DefM'AddAt
   , DefM'ClearAt
+  , DefM'ConsAt
+  , DefM'Delete
   , DefM'EntriesAt
   , DefM'HeadEntriesAt
   , DefM'HeadKeysAt
   , DefM'HeadSizeAt
   , DefM'Insert
   , DefM'Lookup
-  , DefM'Remove
+  , DefM'PushAt
   , DefM'SizeAt
   , instFn
-  , instGetImpl
   , instRWCallImpl
   , instRWGetImpl
   )
 import Z.Z.Id (IdentP'Hole, _0)
 import Z.Z.Row
-  ( class Row'Map
-  , class Row'Maper
-  , class Row2'Mk
+  ( class Row2'Mk
   , class Row2'Mker
-  , row'maper
+  , class RowSummon
+  , class RowSummoner
+  , RowSummonMap
+  , RowSummonPam
   , row2'mker
+  , rowSummoner
   )
 import Z.Z.Run (Run', ctxR'askAt, ctxR'askAtB, ctxR'runAt)
 
@@ -138,33 +161,96 @@ instance RWTag'CanWrite RWTag'RW
 
 -------------------------------------------------------------------
 
-class Monad m <= Def'MkM v m param | v -> m param where
-  mkMImpl :: param -> m v
-
-class XMk v param | v -> param where
-  xMkImpl :: param -> Effect v
-
-foreign import data Rec''XMk :: Type
+class Monad m <= Def'CloneM v m | v -> m where
+  cloneMImpl :: v -> m v
 
 instance
-  ( XMk focusOut focusParam
-  ) =>
-  Row2'Mk Rec''XMk focusOut Effect focusParam where
-  row2'mk _ param = xMkImpl @focusOut @focusParam param
+  Def'CloneM v Effect =>
+  Def'CloneM (RWableEffReader rw v) Effect where
+  cloneMImpl v = wrap <$> cloneMImpl @v (unwrap v)
 
-instance Def'MkM v Effect param => XMk (EffReader v) param where
-  xMkImpl v = wrap <$> mkMImpl v
+class XClone v where
+  xCloneImpl :: v -> Effect v
+
+foreign import data Rec''XClone :: Type
+
+instance
+  ( XClone focus
+  ) =>
+  Row2'Mk Rec''XClone focus Effect focus where
+  row2'mk _ = xCloneImpl @focus
+
+instance
+  ( Def'CloneM v Effect
+  ) =>
+  XClone (EffReader v) where
+  xCloneImpl v = wrap <$> cloneMImpl @v (unwrap v)
 else instance
-  Row2'Mker Rec''XMk (Record row) Effect (Record rowParam) =>
-  XMk (Record row) (Record rowParam) where
-  xMkImpl param = row2'mker @Rec''XMk @(Record row) @Effect param
-else instance XMk v v where
-  xMkImpl = pure
+  ( Row2'Mker Rec''XClone (Record row) Effect (Record row)
+  ) =>
+  XClone (Record row) where
+  xCloneImpl v = row2'mker @Rec''XClone @(Record row) @Effect v
+else instance
+  XClone v where
+  xCloneImpl = pure
+
+foreign import data Rec''XCloner :: Symbol -> Type -> Type
+
+{-
+
+instance
+  ( XClone focus
+  ) =>
+  Row2'Mk Rec''XCloner (Effect focus) Identity focus where
+  row2'mk _ v = Identity (xCloneImpl @focus v)
+
+class Cloners :: Row Type -> Row Type -> Constraint
+class Cloners rowIn rowOut | rowIn -> rowOut where
+  cloners :: Record rowOut
+
+instance
+  Row2'Mker Rec''XCloner (Record rowOut) Identity (Record rowIn) =>
+  Cloners rowIn rowOut where
+  cloners = row2'mker @Rec''XCloner @(Record rowIn) @Identity
+
+-}
+
+-------------------------------------------------------------------
+
+class Monad m <= Def'MkM v m param | v -> m param where
+  mkMImpl :: param -> m v
 
 instance
   Def'MkM v Effect param =>
   Def'MkM (RWableEffReader rw v) Effect param where
   mkMImpl param = wrap <$> mkMImpl @v param
+
+class XMk v param | v -> param where
+  xMkImpl :: param -> Effect v
+
+foreign import data Rec''XMk :: Symbol -> Type -> Row Type -> Type
+
+instance
+  ( XMk focusOut focusParam
+  , ConsSymbol p focusParam param' param
+  , ConsSymbol p focusOut out' out
+  ) =>
+  RowSummon (Rec''XMk p focusOut out) focusOut { | param } Effect where
+  rowSummon param = xMkImpl @focusOut $ rec'get @p param
+
+instance
+  ( Def'MkM v Effect param
+  ) =>
+  XMk (EffReader v) param where
+  xMkImpl v = wrap <$> mkMImpl v
+else instance
+  ( RowSummoner (RowSummonPam row Rec''XMk) { | row } { | rowParam } Effect
+  ) =>
+  XMk { | row } { | rowParam } where
+  xMkImpl = rowSummoner @(RowSummonPam row Rec''XMk)
+else instance
+  XMk v v where
+  xMkImpl = pure
 
 xEval
   :: forall rt @p x' x @v param a
@@ -203,35 +289,41 @@ else instance
 
 -------------------------------------------------------------------
 
-foreign import data DefL'Freeze :: Type
+class Monad m <= Def'FreezeM v m frozen | v -> m frozen where
+  freezeMImpl :: v -> m frozen
 
-type DefP'Freeze = DefL'Property DefL'Freeze
+instance
+  Def'FreezeM v Effect frozen =>
+  Def'FreezeM (RWableEffReader rw v) Effect frozen where
+  freezeMImpl = freezeMImpl <<< unwrap
 
 class XFreeze v frozen | v -> frozen where
   xFreezeImpl :: v -> Effect frozen
 
-foreign import data Rec''XFreeze :: Type
+foreign import data Rec''XFreeze :: Symbol -> Type -> Row Type -> Type
 
 instance
   ( XFreeze focusV focusFrozen
+  , ConsSymbol p focusV r' r
   ) =>
-  Row'Map Rec''XFreeze focusV Effect focusFrozen where
-  row'map _ param = xFreezeImpl @focusV param
+  RowSummon (Rec''XFreeze p focusV r) focusFrozen { | r } Effect where
+  rowSummon param = xFreezeImpl @focusV $ rec'get @p param
 
 instance
-  Def'RWProperty RWTag'R DefL'Freeze v (Effect frozen) =>
-  XFreeze (EffReader (RWableEffReader rw v)) frozen where
-  xFreezeImpl = instRWGetImpl @RWTag'R @DefL'Freeze @v <<< unwrap <<< unwrap
-else instance
-  InstFn DefP'Freeze v Unit (Effect frozen) =>
+  ( Def'FreezeM v Effect frozen
+  ) =>
   XFreeze (EffReader v) frozen where
-  xFreezeImpl = instFn @DefP'Freeze @v unit <<< unwrap
+  xFreezeImpl = freezeMImpl <<< unwrap
 else instance
-  Row'Maper Rec''XFreeze (Record v) Effect (Record frozen) =>
+  ( RowSummoner (RowSummonMap v Rec''XFreeze) { | frozen } { | v } Effect
+  ) =>
   XFreeze (Record v) (Record frozen) where
-  xFreezeImpl param = row'maper @Rec''XFreeze @(Record v) @Effect param
-else instance XFreeze v v where
+  xFreezeImpl = rowSummoner @(RowSummonMap v Rec''XFreeze)
+else instance
+  XFreeze v v where
   xFreezeImpl = pure
+
+----------------------------------------------------------
 
 instance
   Def'RWProperty rw property v result =>
@@ -325,10 +417,13 @@ instance
 -------------------------------------------------------------------
 
 xFreeze
-  :: forall rt @p x result
-   . XProperty p DefP'Freeze x result
-  => Run' rt x result
-xFreeze = xGet @p @DefP'Freeze
+  :: forall rt @p plns x v frozen
+   . IsSymbol p
+  => ParseSymbol p plns
+  => ConstructBarlow plns (Forget v) (Record x) (Record x) v v
+  => XFreeze v frozen
+  => Run' rt x frozen
+xFreeze = ctxR'askAtB @p @v <#> \v -> unsafePerformEffect $ xFreezeImpl v
 
 -----------------------------------------
 
@@ -358,6 +453,34 @@ xAdd = xAddAt @p _0
 
 -----------------------------------------
 
+xConsAt
+  :: forall rt @p x param el
+   . XMethod p DefM'ConsAt x (param /\ el) Unit
+  => (param -> el -> Run' rt x Unit)
+xConsAt = curry (xCall @p @DefM'ConsAt)
+
+xCons
+  :: forall rt @p x el
+   . XMethod p DefM'ConsAt x (IdentP'Hole /\ el) Unit
+  => (el -> Run' rt x Unit)
+xCons = xConsAt @p _0
+
+-----------------------------------------
+
+xPushAt
+  :: forall rt @p x param el
+   . XMethod p DefM'PushAt x (param /\ el) Unit
+  => (param -> el -> Run' rt x Unit)
+xPushAt = curry (xCall @p @DefM'PushAt)
+
+xPush
+  :: forall rt @p x el
+   . XMethod p DefM'PushAt x (IdentP'Hole /\ el) Unit
+  => (el -> Run' rt x Unit)
+xPush = xPushAt @p _0
+
+-----------------------------------------
+
 xInsert
   :: forall rt @p x k v
    . XMethod p DefM'Insert x (k /\ v) Unit
@@ -380,11 +503,11 @@ xClear = xClearAt @p _0
 
 -----------------------------------------
 
-xRemove
+xDelete
   :: forall rt @p x k
-   . XMethod p DefM'Remove x k Unit
+   . XMethod p DefM'Delete x k Unit
   => (k -> Run' rt x Unit)
-xRemove = xCall @p @DefM'Remove
+xDelete = xCall @p @DefM'Delete
 
 -----------------------------------------
 
@@ -394,19 +517,52 @@ xLookup
   => (k -> Run' rt x (Maybe v))
 xLookup = xCall @p @DefM'Lookup
 
-xLookupOr_
+xLookupOrImpl
   :: forall rt @p x k v
    . XMethod p DefM'Lookup x k (Maybe v)
   => ((Unit -> v) -> k -> Run' rt x v)
-xLookupOr_ mkMissing k = xLookup @p k <#> case _ of
+xLookupOrImpl mkMissing k = xLookup @p k <#> case _ of
   Just v -> v
   _ -> mkMissing unit
 
 xLookupOr
+  :: forall rt @p x k lz v
+   . XMethod p DefM'Lookup x k (Maybe v)
+  => LazyVal lz v
+  => (lz -> k -> Run' rt x v)
+xLookupOr missing = xLookupOrImpl @p (lazyVal missing)
+
+xHas
   :: forall rt @p x k v
    . XMethod p DefM'Lookup x k (Maybe v)
-  => (v -> k -> Run' rt x v)
-xLookupOr missing = xLookupOr_ @p (const missing)
+  => (k -> Run' rt x Boolean)
+xHas k = isJust <$> xLookup @p k
+
+xAlter
+  :: forall rt @p x k v
+   . XMethod p DefM'Lookup x k (Maybe v)
+  => XMethod p DefM'Insert x (k /\ v) Unit
+  => XMethod p DefM'Delete x k Unit
+  => (k -> (Maybe v -> Maybe v) -> Run' rt x Unit)
+xAlter k f = xLookup @p k <#> f >>= case _ of
+  Just v -> xInsert @p k v
+  _ -> xDelete @p k
+
+xReplace
+  :: forall rt @p x k v
+   . XMethod p DefM'Lookup x k (Maybe v)
+  => XMethod p DefM'Insert x (k /\ v) Unit
+  => XMethod p DefM'Delete x k Unit
+  => (k -> v -> Run' rt x Unit)
+xReplace k v = xAlter @p k $ map $ const v
+
+xModify
+  :: forall rt @p x k v
+   . XMethod p DefM'Lookup x k (Maybe v)
+  => XMethod p DefM'Insert x (k /\ v) Unit
+  => XMethod p DefM'Delete x k Unit
+  => (k -> (v -> v) -> Run' rt x Unit)
+xModify k f = xAlter @p k $ map f
 
 -----------------------------------------
 
@@ -477,3 +633,12 @@ xHeadSize
    . XMethod p DefM'HeadSizeAt x IdentP'Hole Int
   => Run' rt x Int
 xHeadSize = xHeadSizeAt @p _0
+
+type XParam :: Type -> Type -> Type -> Type
+type XParam param x frozen = param
+
+type XFrozen :: Type -> Type -> Type -> Type
+type XFrozen param x frozen = frozen
+
+type XX :: Type -> Type -> Type -> Type
+type XX param x frozen = x

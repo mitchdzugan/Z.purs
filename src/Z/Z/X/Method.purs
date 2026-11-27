@@ -170,14 +170,14 @@ import Data.Maybe (isJust)
 import Data.Maybe.First (First)
 import Data.Monoid.Endo (Endo)
 import Z.Z.Barlow (class C'Barlow, barlow)
-import Z.Z.Core (may'__, rec'get)
+import Z.Z.Core (lz, may'_, rec'get)
 import Z.Z.It
   ( class Collectable
   , class Iterable
   , Iterator
   , forM_
   , it'collect
-  , iterable'mk
+  , iter
   )
 import Z.Z.Method (class Method, call)
 import Z.Z.Run (ctxR'askAt)
@@ -617,7 +617,7 @@ type T'x'addAt use p =
   => use (k -> it -> x @*-> Unit)
 
 x'addAt :: forall @p. T'x'addAt T'id p
-x'addAt k1 it = xAt'call @p @XM'addAt (k1 /\ iterable'mk it)
+x'addAt k1 it = xAt'call @p @XM'addAt (k1 /\ iter it)
 
 -----------------------------------------
 
@@ -785,8 +785,8 @@ type T'x'alter use p =
   => use (k -> (Maybe v -> Maybe v) -> x @*-> Unit)
 
 x'alter :: forall @p. T'x'alter T'id p
-x'alter k f = x'lookup @p k <#> f >>= may'__
-  (\_ -> x'remove @p k)
+x'alter k f = x'lookup @p k <#> f >>= may'_
+  (lz \_ -> x'remove @p k)
   (\v -> x'insert @p k v)
 
 -----------------------------------------
@@ -802,8 +802,8 @@ type T'x'modify use p =
   => use (k -> (v -> v) -> x @*-> Unit)
 
 x'modify :: forall @p. T'x'modify T'id p
-x'modify k f = x'lookup @p k <#> map f >>= may'__
-  (\_ -> x'remove @p k)
+x'modify k f = x'lookup @p k <#> map f >>= may'_
+  (lz \_ -> x'remove @p k)
   (\v -> x'insert @p k v)
 
 -----------------------------------------

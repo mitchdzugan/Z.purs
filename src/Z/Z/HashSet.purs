@@ -23,7 +23,7 @@ import Z.Z.It
   , class Iterable
   , collect
   , it'collect
-  , iterable'mk
+  , iter
   )
 import Z.Z.Json.Decode (class XDecodeJson)
 
@@ -40,7 +40,7 @@ instance (Z.EncodeJson a) => Z.EncodeJson (HashSet a) where
   encodeJson = Z.encodeJson <<< Z.unwrap
 
 instance Iterable (HashSet a) a where
-  iterable'mk it = iterable'mk $ Z.unwrap $ Z.unwrap it
+  iter it = iter $ Z.unwrap $ Z.unwrap it
 
 instance
   Identable a =>

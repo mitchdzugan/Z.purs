@@ -10,19 +10,12 @@ module Z.Z.Eff.Ref
 import Prelude
 
 import Effect (Effect)
-import Z.Z.Define.Instance
-  ( class Def'Method
-  , class Def'Property
-  , class Def'RWMethod
-  , class Def'RWProperty
-  )
+import Z.Z.Define.Instance (class Def'RWMethod)
 import Z.Z.Define.X
-  ( class Def'MkM
-  , class RWTag'CanRead
+  ( class Def'FreezeM
+  , class Def'MkM
   , class RWTag'CanWrite
   , DefL'Assign
-  , DefL'Freeze
-  , EffReader
   , EffReader'RW
   , EffReader'W
   )
@@ -45,10 +38,8 @@ eff'ref'set = js_ref_set unit
 instance Def'MkM (Eff'Ref t) Effect t where
   mkMImpl = js_ref_new
 
-instance
-  RWTag'CanRead rw =>
-  Def'RWProperty rw DefL'Freeze (Eff'Ref a) (Effect a) where
-  instRWGetImpl = js_ref_get
+instance Def'FreezeM (Eff'Ref a) Effect a where
+  freezeMImpl = js_ref_get
 
 instance
   RWTag'CanWrite rw =>

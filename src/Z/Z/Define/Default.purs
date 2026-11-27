@@ -18,8 +18,13 @@ import Data.Newtype (class Newtype, unwrap, wrap)
 import Data.Tuple.Nested (type (/\), (/\))
 import Type.Proxy (Proxy(..))
 import Z.Z.Define.Core (class Define)
-import Z.Z.It (Iterator, iterable'mk)
-import Z.Z.Row (class Row'Mk, class Row'Mker, row'mker)
+import Z.Z.It (Iterator, iter)
+import Z.Z.Row
+  ( class RowSummon
+  , class RowSummoner
+  , RowSummonMk
+  , rowSummoner
+  )
 
 foreign import data DefL'Default :: Type -> Type
 
@@ -32,6 +37,12 @@ instance Def'Default value => Define (DefL'Default value) value where
 instance Def'Default Unit where
   defDefault = unit
 
+instance Def'Default Int where
+  defDefault = 0
+
+instance Def'Default Boolean where
+  defDefault = false
+
 instance Def'Default String where
   defDefault = ""
 
@@ -42,7 +53,7 @@ instance Def'Default (Array a) where
   defDefault = []
 
 instance Def'Default (Iterator a) where
-  defDefault = iterable'mk []
+  defDefault = iter []
 
 instance Def'Default (List a) where
   defDefault = Nil
@@ -97,18 +108,18 @@ instance Def'Default Bool'DefaultFalse where
 
 -----------
 
-foreign import data Rec''Default :: Type
+foreign import data Rec''Default :: Symbol -> Type -> Row Type -> Type
 
 instance
   ( Def'Default focus
   ) =>
-  Row'Mk Rec''Default focus Identity where
-  row'mk _ = Identity (defDefault @focus)
+  RowSummon (Rec''Default p focus fullRow) focus Unit Identity where
+  rowSummon _ = Identity (defDefault @focus)
 
 instance
-  ( Row'Mker Rec''Default (Record row) Identity
+  ( RowSummoner (RowSummonMk row Rec''Default) (Record row) Unit Identity
   ) =>
   Def'Default (Record row) where
-  defDefault = unwrap $ row'mker @Rec''Default @(Record row) @Identity
+  defDefault = unwrap $ rowSummoner @(RowSummonMk row Rec''Default) unit
 
 -----------

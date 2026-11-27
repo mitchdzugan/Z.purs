@@ -19,7 +19,7 @@ export const js_ctx_clone = (cloners) => (ctx) => {
       maxC = c;
       maxK = k;
     }
-    resX[k] = cloners[k](v);
+    resX[k] = cloners[k](v)();
     resH[k] = { c };
   }
   return {

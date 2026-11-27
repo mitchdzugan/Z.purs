@@ -13,7 +13,7 @@ module Z.Z.X.Readables.RW.HashMap2D
 
 import Z.Z.X.UtilPrelude
 
-import Z.Z.Core (arr'concat, may'__, (<##>))
+import Z.Z.Core (arr'concat, lz, may'_, (<##>))
 import Z.Z.Eff.Bin2D
   ( Eff'Bin2D
   , eff'bin2D'addAt
@@ -291,8 +291,8 @@ instance
     rwTag
     k1
     Unit where
-  eff'rw'call (R'HashMap2D (st /\ init)) k1 = may'__
-    (\_ -> eff'bin2D'clearAt k1 st)
+  eff'rw'call (R'HashMap2D (st /\ init)) k1 = may'_
+    (lz \_ -> eff'bin2D'clearAt k1 st)
     (\hm -> eff'hm2D'setAt k1 hm st)
     (hm'lookup k1 init)
 

@@ -1,6 +1,7 @@
 module Z.XDom.Preact
   ( DomEl
   , DomEvent
+  , ElProps
   , ElStyles
   , ReactEl
   , js_effComponent
@@ -21,10 +22,12 @@ import Z.Prelude
 
 foreign import data ReactEl :: Type
 
+type ElProps = Object JsAny
+
 foreign import js_textEl :: String -> ReactEl
 foreign import js_renderFragment :: Array ReactEl -> ReactEl
 foreign import js_renderArray :: Array ReactEl -> ReactEl
-foreign import js_renderEl :: String -> Json -> Array ReactEl -> ReactEl
+foreign import js_renderEl :: String -> ElProps -> Array ReactEl -> ReactEl
 
 foreign import js_withRef
   :: forall s. (Effect s -> (s -> Effect Unit) -> Array ReactEl) -> s -> ReactEl

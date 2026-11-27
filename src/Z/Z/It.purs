@@ -1,16 +1,24 @@
 module Z.Z.It
   ( Iterator
   , Object'Els
-  , arr'collect
+  , array
   , class Collectable
+  , class Concatable
   , class Iterable
   , class Iterable'KV
   , collM
   , collSomeM
   , collect
+  , entries
+  , foldCat
   , forM
   , forM_
   , it'collect
+  , it'concat
+  , it'constantly
+  , it'drop
+  , it'empty
+  , it'filter
   , it'fold
   , it'forM
   , it'forM_
@@ -20,25 +28,32 @@ module Z.Z.It
   , it'minimum
   , it'minimumWith
   , it'process
+  , it'range
   , it'reduce
+  , it'slice
   , it'some
   , it'sum
   , it'sumBy
+  , it'take
+  , it'takeWhile
   , it'withInd
-  , iterable'kv'mk
-  , iterable'mk
+  , iter
+  , keys
   , list'collect
   , mapM
   , mapM_
+  , may'collect
   , obj'collect
   , objEls'collect
   , reduce
   , reduceM
+  , vals
   ) where
 
 import Prelude
 
 import Control.Monad.Rec.Class (class MonadRec, Step(..), tailRecM)
+import Data.Array as Arr
 import Data.Either (Either(..))
 import Data.Identity (Identity(..))
 import Data.List as L
@@ -50,7 +65,16 @@ import Effect (Effect)
 import Effect.Unsafe (unsafePerformEffect)
 import Foreign.Object (Object)
 import Unsafe.Coerce (unsafeCoerce)
-import Z.Z.Core (T'comp, arr'concatMaybes, eOr'_, may'_, may'__, may'or)
+import Z.Z.Core
+  ( class LazyVal
+  , T'comp
+  , arr'concatMaybes
+  , eOr'_
+  , im
+  , lz
+  , may'_
+  , may'or
+  )
 import Z.Z.Eff.Array
   ( Eff'PartialArray
   , eff'array'cons
@@ -68,22 +92,22 @@ instance Functor Iterator where
   map = js_it_map
 
 class Iterable it el | it -> el where
-  iterable'mk :: it -> Iterator el
+  iter :: it -> Iterator el
 
 instance Iterable (Iterator el) el where
-  iterable'mk = identity
+  iter = identity
 
 instance Iterable (Array el) el where
-  iterable'mk = js_it_ofArray
+  iter = js_it_ofArray
 
 instance Iterable (el /\ el) el where
-  iterable'mk (l /\ r) = js_it_ofArray [ l, r ]
+  iter (l /\ r) = js_it_ofArray [ l, r ]
 
 instance Iterable (Object el) el where
-  iterable'mk obj = js_it_ofObj (/\) obj <#> snd
+  iter obj = js_it_ofObj (/\) obj <#> snd
 
 instance Iterable (L.List el) el where
-  iterable'mk = js_it_ofList useList
+  iter = js_it_ofList useList
 
 type T'useList a =
   Effect Unit
@@ -100,21 +124,27 @@ useJust :: forall a. T'useJust a
 useJust useV (Just v) = useV v
 useJust _ _ = pure unit
 
-class Iterable'KV it k v where
-  iterable'kv'mk :: it -> Iterator (k /\ v)
+class Iterable'KV it k v | it -> k v where
+  entries :: it -> Iterator (k /\ v)
 
 instance Iterable'KV (Array a) Int a where
-  iterable'kv'mk = it'withInd
+  entries = it'withInd
 else instance Iterable'KV (L.List a) Int a where
-  iterable'kv'mk = iterator'withInd <<< js_it_ofList useList
+  entries = iterator'withInd <<< js_it_ofList useList
 else instance Iterable'KV (Object a) String a where
-  iterable'kv'mk = js_it_ofObj (/\)
+  entries = js_it_ofObj (/\)
 else instance Iterable'KV (Iterator (k /\ v)) k v where
-  iterable'kv'mk = identity
+  entries = identity
 else instance Iterable'KV (Iterator a) Int a where
-  iterable'kv'mk = iterator'withInd
+  entries = iterator'withInd
 else instance Iterable it (k /\ v) => Iterable'KV it k v where
-  iterable'kv'mk = iterable'mk
+  entries = iter
+
+keys :: forall it k v. Iterable'KV it k v => it -> Iterator k
+keys it = entries it <#> fst
+
+vals :: forall it k v. Iterable'KV it k v => it -> Iterator v
+vals it = entries it <#> snd
 
 class Collectable :: forall k. k -> Type -> Type -> Constraint
 class Collectable coll el full where
@@ -122,6 +152,9 @@ class Collectable coll el full where
 
 instance Collectable Array a (Array a) where
   collect = js_it_toArray
+
+instance Collectable Maybe a (Maybe a) where
+  collect it = Arr.index (js_it_toArray $ it'take 1 it) 0
 
 instance Collectable Object (String /\ a) (Object a) where
   collect = js_it_toObj <<< map (uncurry js_obj_entry)
@@ -152,8 +185,8 @@ rawIt'process
 rawIt'process onEl onDone init rawIt = tailRecM loop (Left init)
   where
   loop resOr_ = eOr'_ loopStep (pure <<< Done) resOr_
-  loopStep carry = may'__
-    (\_ -> Done <$> onDone carry)
+  loopStep carry = may'_
+    (lz \_ -> Done <$> onDone carry)
     (\el -> onEl carry el <#> eOr'_ (Loop <<< Left) Done)
     (unsafePerformEffect $ rawIt'next rawIt)
 
@@ -168,7 +201,7 @@ it'process
   -> m res
 it'process onEl onDone init it = do
   rawIt'process onEl onDone init
-    (unsafePerformEffect $ rawIt'start $ iterable'mk it)
+    (unsafePerformEffect $ rawIt'start $ iter it)
 
 it'forM_
   :: forall it m el
@@ -201,7 +234,27 @@ it'sum :: forall it a. Iterable it a => Semiring a => it -> a
 it'sum = it'reduce (+) zero
 
 it'sumBy :: forall it b a. Iterable it b => Semiring a => (b -> a) -> it -> a
-it'sumBy f it = it'sum $ iterable'mk it <#> f
+it'sumBy f it = it'sum $ iter it <#> f
+
+it'takeWhile :: forall it a. Iterable it a => (a -> Boolean) -> it -> Iterator a
+it'takeWhile pred it = js_it_takeWhile pred $ iter it
+
+it'filter :: forall it a. Iterable it a => (a -> Boolean) -> it -> Iterator a
+it'filter pred it =
+  it'some $ iter it <#> \v -> if pred v then Just v else Nothing
+
+it'take :: forall it a. Iterable it a => Int -> it -> Iterator a
+it'take count it = it'withInd it # it'takeWhile ((>=) count <<< fst) <#> snd
+
+it'drop :: forall it a. Iterable it a => Int -> it -> Iterator a
+it'drop count it = it'withInd it # it'filter ((<) count <<< fst) <#> snd
+
+it'slice :: forall it a. Iterable it a => Int -> Int -> it -> Iterator a
+it'slice drop take it = it'drop drop $ it'take take it
+
+it'concat
+  :: forall itO itI a. Iterable itI a => Iterable itO itI => itO -> Iterator a
+it'concat itO = js_it_concat $ iter itO <#> iter
 
 it'extremeWith
   :: forall it b a
@@ -248,36 +301,33 @@ it'minimum
   :: forall it a
    . Iterable it a
   => Ord a
-  => it
-  -> Maybe a
+  => (it -> Maybe a)
 it'minimum = it'minimumWith identity
 
 it'fold
   :: forall it m
    . Iterable it m
   => Monoid m
-  => it
-  -> m
+  => (it -> m)
 it'fold = it'reduce (<>) mempty
 
 it'intercalate
   :: forall it m
    . Iterable it m
   => Monoid m
-  => m
-  -> it
-  -> m
-it'intercalate inter = may'or mempty <<< flip it'reduce Nothing \carry el ->
-  Just $ may'_ el (\els -> els <> inter <> el) carry
+  => LazyVal m m
+  => (m -> it -> m)
+it'intercalate inter = may'or (im mempty) <<< flip it'reduce Nothing \acc el ->
+  Just $ may'_ el (\els -> els <> inter <> el) acc
 
 it'some :: forall it el. Iterable it (Maybe el) => it -> Iterator el
-it'some it = js_it_takeSome useJust $ iterable'mk it
+it'some it = js_it_takeSome useJust $ iter it
 
 iterator'withInd :: forall el. Iterator el -> Iterator (Int /\ el)
 iterator'withInd = js_it_withInd (/\)
 
 it'withInd :: forall it el. Iterable it el => it -> Iterator (Int /\ el)
-it'withInd = iterator'withInd <<< iterable'mk
+it'withInd = iterator'withInd <<< iter
 
 it'collect
   :: forall @tag it el full
@@ -285,10 +335,26 @@ it'collect
   => Collectable tag el full
   => it
   -> full
-it'collect = collect @tag <<< iterable'mk
+it'collect = collect @tag <<< iter
 
-arr'collect :: forall it el. Iterable it el => it -> Array el
-arr'collect = it'collect @Array
+it'empty :: forall a. Iterator a
+it'empty = js_it_empty
+
+it'constantly :: forall a. a -> Iterator a
+it'constantly = js_it_constantly
+
+it'range :: Int -> Int -> Iterator Int
+it'range start end = it'constantly unit
+  # it'withInd
+  # map fst
+  # map ((+) start)
+  # it'takeWhile ((>) end)
+
+array :: forall it el. Iterable it el => it -> Array el
+array = it'collect @Array
+
+may'collect :: forall it el. Iterable it el => it -> Maybe el
+may'collect = it'collect @Maybe
 
 obj'collect :: forall it el. Iterable it (String /\ el) => it -> Object el
 obj'collect = it'collect @Object
@@ -401,9 +467,12 @@ foreign import js_it_takeSome
 
 foreign import js_it_ofObj
   :: forall a
-   . (String -> a -> String /\ a)
-  -> Object a
-  -> Iterator (String /\ a)
+   . ((String -> a -> String /\ a) -> Object a -> Iterator (String /\ a))
+
+foreign import js_it_takeWhile
+  :: forall a. (a -> Boolean) -> Iterator a -> Iterator a
+
+foreign import js_it_concat :: forall a. Iterator (Iterator a) -> Iterator a
 
 foreign import js_it_map :: forall a b. (a -> b) -> Iterator a -> Iterator b
 
@@ -417,6 +486,10 @@ foreign import js_it_toArray :: forall a. Iterator a -> Array a
 
 foreign import js_it_toObj :: forall a. Iterator (Obj'Entry a) -> Object a
 
+foreign import js_it_empty :: forall a. Iterator a
+
+foreign import js_it_constantly :: forall a. a -> Iterator a
+
 foreign import js_it_toObjEls
   :: forall a
    . (a -> Array a -> a /\ Array a)
@@ -428,3 +501,13 @@ foreign import js_obj_entry :: forall a. String -> a -> Obj'Entry a
 
 js_arrayPartial_complete :: forall a. Eff'PartialArray a -> Array a
 js_arrayPartial_complete = unsafeCoerce
+
+class Concatable w where
+  foldCat :: Array w -> w
+
+instance Concatable (Array a) where
+  foldCat arr2d = array $ it'concat arr2d
+else instance Concatable (Iterator a) where
+  foldCat = it'concat
+else instance Monoid w => Concatable w where
+  foldCat = it'fold

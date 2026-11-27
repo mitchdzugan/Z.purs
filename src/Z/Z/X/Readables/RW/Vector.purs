@@ -11,7 +11,7 @@ module Z.Z.X.Readables.RW.Vector
 
 import Z.Z.X.UtilPrelude
 
-import Z.Z.Core (arr'range, arr'withInd)
+import Z.Z.Core (arr'range)
 import Z.Z.Defaultable (whenJust)
 import Z.Z.Eff.Bin
   ( Eff'Bin
@@ -23,7 +23,7 @@ import Z.Z.Eff.Bin
   , eff'bin'size
   )
 import Z.Z.Eff.Ref (Eff'Ref, eff'ref'get, eff'ref'new, eff'ref'set)
-import Z.Z.It (forM_, it'fold, mapM)
+import Z.Z.It (array, forM_, it'fold, it'withInd, mapM)
 import Z.Z.X.Core
   ( class RW'Tag'CanRead
   , class RW'Tag'CanWrite
@@ -116,7 +116,7 @@ instance
   ( RW'Tag'CanRead rwTag
   ) =>
   Eff'RW'Getter XG'entries (R'Vector a) rwTag (Array (Int /\ a)) where
-  eff'rw'get (R'Vector st) = eff'vec'freeze st <#> arr'withInd
+  eff'rw'get (R'Vector st) = eff'vec'freeze st <#> it'withInd <#> array
 
 ----------------------------
 

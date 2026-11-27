@@ -1,5 +1,27 @@
 export const js_rawIt_next = (rawIt) => () => rawIt.next();
 
+export const js_it_concat = (mkIt) =>
+  function* () {
+    const it = mkIt();
+    for (const mkSubIt of it) {
+      const subIt = mkSubIt();
+      for (const el of subIt) {
+        yield el;
+      }
+    }
+  };
+
+export const js_it_takeWhile = (pred) => (mkIt) =>
+  function* () {
+    const it = mkIt();
+    for (const el of it) {
+      if (!pred(el)) {
+        return;
+      }
+      yield el;
+    }
+  };
+
 export const js_it_map = (f) => (mkIt) =>
   function* () {
     const it = mkIt();
@@ -79,3 +101,12 @@ export const js_it_toObjEls = (mkTuple) => (snd) => (mkIt) => {
 };
 
 export const js_obj_entry = (k) => (v) => [k, v];
+
+export function* js_it_empty() {}
+
+export const js_it_constantly = (val) =>
+  function* () {
+    while (true) {
+      yield val;
+    }
+  };

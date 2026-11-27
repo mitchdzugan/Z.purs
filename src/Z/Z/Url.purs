@@ -36,8 +36,8 @@ import Data.String (null, replace, split) as String
 import Data.Tuple.Nested (type (/\), (/\))
 import Partial.Unsafe (unsafePartial)
 import Z.Z.Defaultable (class Generable, GDefault, default)
-import Z.Z.HashMap (HashMap, hm'collect, hm'entries)
-import Z.Z.It (it'intercalate, reduce)
+import Z.Z.HashMap (HashMap, hm'collect)
+import Z.Z.It (array, it'intercalate, reduce)
 import Z.Z.String (str'drop, str'startsWith)
 
 class QueryParam a where
@@ -156,7 +156,7 @@ setQuery :: Either String (HashMap String (Array String)) -> URL -> URL
 setQuery (Left qs'str) u = querySetRawImpl qs'str u
 setQuery (Right qs'hm) u =
   let
-    qs = hm'entries qs'hm
+    qs = array qs'hm
     asRecord = reduce (\a (k /\ vs) -> a <> [ { k, vs } ]) [] qs
   in
     querySetAllImpl asRecord u

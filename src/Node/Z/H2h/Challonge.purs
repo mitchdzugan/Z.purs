@@ -165,7 +165,7 @@ getEventDataImpl = do
         let sameSlots = (slotsKey baseSet) == mSlotsKey prevSet
         let isGrands = isNothing prev && isDE || (wasGrands && sameSlots)
         when (isGrands && wasGrands) $ x'assign @"hasReset" true
-        forM_ (arr'collect baseSet.slots) $ \slot -> do
+        forM_ (array baseSet.slots) $ \slot -> do
           whenJust slot.entrantId $ \entrantId -> do
             (if isGrands then x'cons @"gfEIds" else x'cons @"nonGfEIds")
               entrantId

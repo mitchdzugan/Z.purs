@@ -170,7 +170,7 @@ ctxS'runFrom x = thenableR'sync unit <<< js_ctx_provideInitialFrom x
 ctxA'runFrom :: forall x a. Ctx'Extract x -> RunA x a -> Future a
 ctxA'runFrom = js_ctx_provideInitialFrom
 
-ctxA'lift :: forall x a. ThenableR Tag'Async Unit a -> RunA x a
+ctxA'lift :: forall x a. Future a -> RunA x a
 ctxA'lift = unsafeCoerce
 
 ctxA'adapt
@@ -209,7 +209,7 @@ foreign import js_ctx_provideInitialFrom
   :: forall x rt a. Ctx'Extract x -> Run' rt x a -> ThenableR rt Unit a
 
 foreign import js_ctx_clone
-  :: forall x' x. Object (forall a. Ctx x' -> a) -> Ctx x' -> Ctx'Extract x
+  :: forall x'' x' x. Record x'' -> Ctx x' -> Ctx'Extract x
 
 ctx'clone :: forall @x x'. Ctx x' -> Ctx'Extract x
-ctx'clone = js_ctx_clone obj'empty
+ctx'clone = js_ctx_clone {}

@@ -12,7 +12,7 @@ module Z.Z.X.Readables.RW.HashSet2D
 
 import Z.Z.X.UtilPrelude
 
-import Z.Z.Core (arr'concat, may'__, (<##>))
+import Z.Z.Core (arr'concat, lz, may'_, (<##>))
 import Z.Z.Eff.Bin2D
   ( Eff'Bin2D
   , eff'bin2D'addAt
@@ -31,7 +31,7 @@ import Z.Z.Eff.Bin2D
 import Z.Z.HashMap (HashMap, hm'collect, hm'entries, hm'lookup, hm'vals)
 import Z.Z.HashSet (HashSet, hs'vals)
 import Z.Z.Id (class Identable)
-import Z.Z.It (forM, forM_)
+import Z.Z.It (array, forM, forM_, vals)
 import Z.Z.X.Core
   ( class RW'Tag'CanRead
   , class RW'Tag'CanWrite
@@ -227,8 +227,8 @@ instance
   , Identable a
   ) =>
   Eff'RW'Method XM'resetAt (R'HashSet2D k a) rwTag k Unit where
-  eff'rw'call (R'HashSet2D (st /\ init)) k = may'__
-    (\_ -> eff'bin2D'clearAt k st)
+  eff'rw'call (R'HashSet2D (st /\ init)) k = may'_
+    (lz \_ -> eff'bin2D'clearAt k st)
     (\hs -> eff'hs2D'setAt k hs st)
     (hm'lookup k init)
 
@@ -401,4 +401,4 @@ eff'hs2D'vals
   => Eff'HashSet2D k1 a
   -> Effect (Array a)
 eff'hs2D'vals st =
-  eff'hs2D'freeze st <#> hm'vals <#> map hs'vals <#> arr'concat
+  eff'hs2D'freeze st <#> vals <#> array <#> map hs'vals <#> arr'concat

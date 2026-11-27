@@ -14,7 +14,7 @@ import Data.Tuple.Nested (type (/\), (/\))
 import Z.Z.Ext (encodeJson)
 import Z.Z.Ext as Z
 import Z.Z.Id (class Identable, id'of, ident'get)
-import Z.Z.It (class Iterable, iterable'mk)
+import Z.Z.It (class Iterable, iter)
 import Z.Z.Json.Decode (class XDecodeJson, xDecodeJson)
 import Z.Z.PairKey as PK
 
@@ -80,7 +80,7 @@ instance Monoid a ⇒ Monoid (Pair a) where
   mempty = mempty ~ mempty
 
 instance Iterable (Pair a) a where
-  iterable'mk (Pair x y) = iterable'mk [ x, y ]
+  iter (Pair x y) = iter [ x, y ]
 
 instance (Identable t) => Identable (Pair t) where
   ident'get (l ~ r) = id'of $ ident'get l /\ ident'get r

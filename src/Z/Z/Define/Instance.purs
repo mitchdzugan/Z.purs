@@ -1,7 +1,10 @@
 module Z.Z.Define.Instance
   ( DefL'AddAt
   , DefL'ClearAt
+  , DefL'ConsAt
+  , DefL'Delete
   , DefL'EntriesAt
+  , DefL'Filter
   , DefL'HeadEntriesAt
   , DefL'HeadKeysAt
   , DefL'HeadSizeAt
@@ -9,33 +12,46 @@ module Z.Z.Define.Instance
   , DefL'Lookup
   , DefL'Method
   , DefL'Property
-  , DefL'Remove
+  , DefL'PushAt
   , DefL'SizeAt
   , DefM'AddAt
   , DefM'ClearAt
+  , DefM'ConsAt
+  , DefM'Delete
   , DefM'EntriesAt
+  , DefM'Filter
   , DefM'HeadEntriesAt
   , DefM'HeadKeysAt
   , DefM'HeadSizeAt
   , DefM'Insert
   , DefM'Lookup
-  , DefM'Remove
+  , DefM'PushAt
   , DefM'SizeAt
   , T'Method
   , T'Property
+  , add
+  , addAt
+  , alter
   , class Def'Method
   , class Def'Property
   , class Def'RWMethod
   , class Def'RWProperty
   , class InstFn
-  , entries
+  , clear
+  , clearAt
+  , cons
+  , consAt
+  , delete
   , entriesAt
+  , filter
+  , has
   , headEntries
   , headEntriesAt
   , headKeys
   , headKeysAt
   , headSize
   , headSizeAt
+  , insert
   , instCall
   , instCallImpl
   , instFn
@@ -43,25 +59,28 @@ module Z.Z.Define.Instance
   , instGetImpl
   , instRWCallImpl
   , instRWGetImpl
-  , keys
   , keysAt
   , lookup
   , lookupOr
-  , lookupOr_
+  , modify
+  , push
+  , pushAt
+  , remove
+  , replace
   , size
   , sizeAt
-  , vals
   , valsAt
   ) where
 
 import Prelude
 
-import Data.Maybe (Maybe(..))
-import Data.Tuple (fst, snd)
-import Data.Tuple.Nested (type (/\), (/\))
-import Z.Z.Core (arr'size, arr'withInd)
+import Data.Maybe (Maybe(..), isJust)
+import Data.Tuple (curry, fst, snd)
+import Data.Tuple.Nested (type (/\))
+import Z.Z.Core (class LazyVal, arr'filter, arr'size, lazyVal, may'filter)
 import Z.Z.Define.Default (class Def'Default, defDefault)
 import Z.Z.Id (IdentP'Hole, _0)
+import Z.Z.It (Iterator, it'filter)
 import Z.Z.Util (nth)
 
 foreign import data DefL'Method :: Type -> Type
@@ -124,25 +143,79 @@ instCall = instFn @tag @value
 
 ------------------------------------------------------------------
 
+foreign import data DefL'Filter :: Type
+
+instance Def'Method DefL'Filter (Array v) (v -> Boolean) (Array v) where
+  instCallImpl = arr'filter
+
+instance Def'Method DefL'Filter (Iterator v) (v -> Boolean) (Iterator v) where
+  instCallImpl = it'filter
+
+instance Def'Method DefL'Filter (Maybe v) (v -> Boolean) (Maybe v) where
+  instCallImpl = may'filter
+
+type DefM'Filter = DefL'Method DefL'Filter
+
+filter
+  :: forall v el
+   . Def'Method DefL'Filter v (el -> Boolean) v
+  => ((el -> Boolean) -> v -> v)
+filter = instCallImpl @DefL'Filter
+
+remove
+  :: forall v el
+   . Def'Method DefL'Filter v (el -> Boolean) v
+  => ((el -> Boolean) -> v -> v)
+remove f = filter (not <<< f)
+
+------------------------------------------------------------------
+
+type AtHoleParam param = IdentP'Hole /\ param
+
+------------------------------------------------------------------
+
 foreign import data DefL'AddAt :: Type
 
 type DefM'AddAt = DefL'Method DefL'AddAt
 
-{-
+addAt
+  :: forall v param it
+   . Def'Method DefL'AddAt v (param /\ it) v
+  => (param -> it -> v -> v)
+addAt = curry (instCallImpl @DefL'AddAt)
 
-xAddAt
-  :: forall rt @p x param it
-   . XMethod p DefM'AddAt x (param /\ it) Unit
-  => (param -> it -> Run' rt x Unit)
-xAddAt = curry (xCall @p @DefM'AddAt)
+add :: forall v it. Def'Method DefL'AddAt v (AtHoleParam it) v => it -> v -> v
+add = addAt _0
 
-xAdd
-  :: forall rt @p x it
-   . XMethod p DefM'AddAt x (IdentP'Hole /\ it) Unit
-  => (it -> Run' rt x Unit)
-xAdd = xAddAt @p _0
+------------------------------------------------------------------
 
--}
+foreign import data DefL'ConsAt :: Type
+
+type DefM'ConsAt = DefL'Method DefL'ConsAt
+
+consAt
+  :: forall v param a
+   . Def'Method DefL'ConsAt v (param /\ a) v
+  => (param -> a -> v -> v)
+consAt = curry (instCallImpl @DefL'ConsAt)
+
+cons :: forall v a. Def'Method DefL'ConsAt v (AtHoleParam a) v => a -> v -> v
+cons = consAt _0
+
+------------------------------------------------------------------
+
+foreign import data DefL'PushAt :: Type
+
+type DefM'PushAt = DefL'Method DefL'PushAt
+
+pushAt
+  :: forall v param a
+   . Def'Method DefL'PushAt v (param /\ a) v
+  => (param -> a -> v -> v)
+pushAt = curry (instCallImpl @DefL'PushAt)
+
+push :: forall v a. Def'Method DefL'PushAt v (AtHoleParam a) v => a -> v -> v
+push = pushAt _0
 
 -----------------------------------------
 
@@ -150,15 +223,11 @@ foreign import data DefL'Insert :: Type
 
 type DefM'Insert = DefL'Method DefL'Insert
 
-{-
-
-xInsert
-  :: forall rt @p x k v
-   . XMethod p DefM'Insert x (k /\ v) Unit
-  => (k -> v -> Run' rt x Unit)
-xInsert = curry (xCall @p @DefM'Insert)
-
--}
+insert
+  :: forall v vk vv
+   . Def'Method DefL'Insert v (vk /\ vv) v
+  => (vk -> vv -> v -> v)
+insert = curry (instCallImpl @DefL'Insert)
 
 -----------------------------------------
 
@@ -166,37 +235,23 @@ foreign import data DefL'ClearAt :: Type
 
 type DefM'ClearAt = DefL'Method DefL'ClearAt
 
-{-
+clearAt
+  :: forall v param
+   . Def'Method DefL'ClearAt v param v
+  => (param -> v -> v)
+clearAt = instCallImpl @DefL'ClearAt
 
-xClearAt
-  :: forall rt @p x param
-   . XMethod p DefM'ClearAt x param Unit
-  => (param -> Run' rt x Unit)
-xClearAt = xCall @p @DefM'ClearAt
-
-xClear
-  :: forall rt @p x
-   . XMethod p DefM'ClearAt x IdentP'Hole Unit
-  => Run' rt x Unit
-xClear = xClearAt @p _0
-
--}
+clear :: forall v. Def'Method DefL'ClearAt v IdentP'Hole v => v -> v
+clear = clearAt _0
 
 -----------------------------------------
 
-foreign import data DefL'Remove :: Type
+foreign import data DefL'Delete :: Type
 
-type DefM'Remove = DefL'Method DefL'Remove
+type DefM'Delete = DefL'Method DefL'Delete
 
-{-
-
-xRemove
-  :: forall rt @p x k
-   . XMethod p DefM'Remove x k Unit
-  => (k -> Run' rt x Unit)
-xRemove = xCall @p @DefM'Remove
-
--}
+delete :: forall v k. Def'Method DefL'Delete v k v => k -> v -> v
+delete = instCallImpl @DefL'Delete
 
 -----------------------------------------
 
@@ -213,26 +268,56 @@ lookup
   => (k -> v -> Maybe res)
 lookup = instCallImpl @DefL'Lookup
 
-lookupOr_
+lookupOrImpl
   :: forall v k res
    . Def'Method DefL'Lookup v k (Maybe res)
   => ((Unit -> res) -> k -> v -> res)
-lookupOr_ mkMissing k = lookup k <#> case _ of
+lookupOrImpl mkMissing k = lookup k <#> case _ of
   Just v -> v
   _ -> mkMissing unit
 
 lookupOr
+  :: forall v k lz res
+   . Def'Method DefL'Lookup v k (Maybe res)
+  => LazyVal lz res
+  => (lz -> k -> v -> res)
+lookupOr missing = lookupOrImpl (lazyVal missing)
+
+has
   :: forall v k res
    . Def'Method DefL'Lookup v k (Maybe res)
-  => (res -> k -> v -> res)
-lookupOr missing = lookupOr_ (const missing)
+  => (k -> v -> Boolean)
+has k v = isJust $ lookup k v
+
+alter
+  :: forall t k v
+   . Def'Method DefL'Lookup t k (Maybe v)
+  => Def'Method DefL'Insert t (k /\ v) t
+  => Def'Method DefL'Delete t k t
+  => (k -> (Maybe v -> Maybe v) -> t -> t)
+alter k f t = case lookup k t # f of
+  Just v -> insert k v t
+  _ -> delete k t
+
+replace
+  :: forall t k v
+   . Def'Method DefL'Lookup t k (Maybe v)
+  => Def'Method DefL'Insert t (k /\ v) t
+  => Def'Method DefL'Delete t k t
+  => (k -> v -> t -> t)
+replace k v = alter k $ map $ const v
+
+modify
+  :: forall t k v
+   . Def'Method DefL'Lookup t k (Maybe v)
+  => Def'Method DefL'Insert t (k /\ v) t
+  => Def'Method DefL'Delete t k t
+  => (k -> (v -> v) -> t -> t)
+modify k f = alter k $ map f
 
 -----------------------------------------
 
 foreign import data DefL'EntriesAt :: Type
-
-instance Def'Method DefL'EntriesAt (Array v) IdentP'Hole (Array (Int /\ v)) where
-  instCallImpl _ = arr'withInd
 
 type DefM'EntriesAt = DefL'Method DefL'EntriesAt
 
@@ -242,35 +327,17 @@ entriesAt
   => (param -> v -> Array (entK /\ entV))
 entriesAt = instCallImpl @DefL'EntriesAt
 
-entries
-  :: forall v entK entV
-   . Def'Method DefL'EntriesAt v IdentP'Hole (Array (entK /\ entV))
-  => (v -> Array (entK /\ entV))
-entries = entriesAt _0
-
 keysAt
   :: forall v param entK entV
    . Def'Method DefL'EntriesAt v param (Array (entK /\ entV))
   => (param -> v -> Array entK)
 keysAt p v = fst <$> entriesAt p v
 
-keys
-  :: forall v entK entV
-   . Def'Method DefL'EntriesAt v IdentP'Hole (Array (entK /\ entV))
-  => (v -> Array entK)
-keys = keysAt _0
-
 valsAt
   :: forall v param entK entV
    . Def'Method DefL'EntriesAt v param (Array (entK /\ entV))
   => (param -> v -> Array entV)
 valsAt p v = snd <$> entriesAt p v
-
-vals
-  :: forall v entK entV
-   . Def'Method DefL'EntriesAt v IdentP'Hole (Array (entK /\ entV))
-  => (v -> Array entV)
-vals = valsAt _0
 
 -----------------------------------------
 
@@ -314,6 +381,10 @@ foreign import data DefL'SizeAt :: Type
 
 instance Def'Method DefL'SizeAt (Array v) IdentP'Hole Int where
   instCallImpl _ = arr'size
+
+instance Def'Method DefL'SizeAt (Maybe v) IdentP'Hole Int where
+  instCallImpl _ Nothing = 0
+  instCallImpl _ _ = 1
 
 type DefM'SizeAt = DefL'Method DefL'SizeAt
 

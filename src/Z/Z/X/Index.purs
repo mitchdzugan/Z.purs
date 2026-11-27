@@ -251,11 +251,11 @@ newtype Extract :: Row Type -> Type
 newtype Extract x = Extract (Proxy x)
 
 extract'clone
-  :: forall x x' x''. Union x x' x'' => Extract x -> Ctx x'' -> Ctx'Extract x
+  :: forall @x x' x''. Union x x' x'' => Extract x -> Ctx x'' -> Ctx'Extract x
 extract'clone _ = ctx'clone @x
 
 extract'out
-  :: forall x x' x''. Union x x' x'' => Extract x -> x'' @*-> Ctx'Extract x
+  :: forall @x x' x''. Union x x' x'' => Extract x -> x'' @*-> Ctx'Extract x
 extract'out e = thenableR'ask <#> extract'clone e
 
 extract'_ :: forall @x. Extract x
