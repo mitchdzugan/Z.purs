@@ -192,15 +192,6 @@ instance
   ) =>
   Variant'Mker tag (Variant row) from m where
   variant'mker = variant'mker'rows @tag (Proxy @rowList)
-else instance
-  ( RL.RowToList row rowList
-  , Variant'Mker'rows tag rowList row from m
-  , Newtype nt (Variant row)
-  , Functor m
-  ) =>
-  Variant'Mker tag nt from m where
-  variant'mker = variant'mker'rows @tag (Proxy @rowList)
-    <#> \(k /\ mkVar) -> k /\ \int -> wrap <$> mkVar int
 
 variant'mkers
   :: forall @tag @to from m

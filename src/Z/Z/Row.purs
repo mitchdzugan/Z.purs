@@ -2,12 +2,7 @@ module Z.Z.Row
   ( RowSummonMap
   , RowSummonMk
   , RowSummonPam
-  , class Row'Map
-  , class Row'Maper
-  , class Row'Maper'rows
-  , class Row2'Mk
-  , class Row2'Mker
-  , class Row2'Mker'rows
+  , class IsRecord
   , class RowSummon
   , class RowSummoner
   , class RowSummonerDef
@@ -16,30 +11,35 @@ module Z.Z.Row
   , class RowSummonerPams
   , class RowSummonerPamsRows
   , class RowSummonerRows
-  , row'map
-  , row'maper
-  , row'maper'rows
-  , row2'mk
-  , row2'mker
-  , row2'mker'rows
+  , fromRecord
   , rowSummon
   , rowSummoner
   , rowSummonerRows
+  , toRecord
   ) where
 
 import Prelude
 
-import Data.List (List(..))
-import Data.Newtype (class Newtype, wrap)
-import Data.Symbol (class IsSymbol, reflectSymbol)
-import Data.Tuple.Nested (type (/\), (/\))
-import Data.Variant (Variant)
-import Foreign.Object (Object)
-import Prim.Row (class Cons, class Lacks, class Union)
+import Data.Newtype (class Newtype, unwrap, wrap)
+import Data.Symbol (class IsSymbol)
+import Prim.Row (class Cons, class Lacks)
 import Prim.RowList as RL
 import Record as Rec
 import Type.Proxy (Proxy(..))
-import Unsafe.Coerce (unsafeCoerce)
+import Z.Z.It (Iterator, it'empty, it'preface)
+
+------------------------------------------------------------------
+
+class IsRecord t v | t -> v where
+  toRecord :: t -> Record v
+  fromRecord :: Record v -> t
+
+instance IsRecord (Record v) v where
+  toRecord = identity
+  fromRecord = identity
+else instance (Newtype t (Record v)) => IsRecord t v where
+  toRecord = unwrap
+  fromRecord = wrap
 
 ------------------------------------------------------------------------------
 
@@ -248,90 +248,50 @@ instance
 
 ------------------------------------------------------------------
 
-class Row2'Mk tag tOut m tIn | tag tOut -> tIn m where
-  row2'mk :: String -> tIn -> m tOut
+------------------------------------------------------------------------------
 
-class Row2'Mker tag tOut m tIn | tag tOut -> tIn m where
-  row2'mker :: tIn -> m tOut
-
+class RowSummonerIt
+  :: forall k1 k2 k3 k4 k5
+   . k1
+  -> k2
+  -> k3
+  -> k4
+  -> k5
+  -> Type
+  -> (k5 -> Type)
+  -> Constraint
 class
-  Row2'Mker'rows tag rowListOut rowOut m rowListIn rowIn
-  | tag rowListOut -> rowOut m rowListIn rowIn where
-  row2'mker'rows :: Record rowIn -> m (Record rowOut)
-
-instance Monad m => Row2'Mker'rows tag RL.Nil () m RL.Nil () where
-  row2'mker'rows _ = pure {}
+  RowSummonerIt tag pRowList pFullRow pRow v param m
+  | tag pRowList pFullRow -> pRow v param m where
+  rowSummonerIt :: param -> Iterator (m v)
 
 instance
-  ( IsSymbol key
-  , Row2'Mk tag focusOut m focusIn
-  , Lacks key rowOutTail
-  , Cons key focusOut rowOutTail rowOut
-  , Cons key focusIn rowInTail rowIn
-  , Row2'Mker'rows tag rowListOutTail rowOutTail m rowListInTail rowInTail
-  , Monad m
+  ( Monad m
   ) =>
-  Row2'Mker'rows tag
-    (RL.Cons key focusOut rowListOutTail)
-    rowOut
-    m
-    (RL.Cons key focusIn rowListInTail)
-    rowIn where
-  row2'mker'rows recIn = do
-    rest <- row2'mker'rows @tag @rowListOutTail (unsafeCoerce recIn)
-    currEl <- row2'mk @tag @focusOut @m (reflectSymbol $ Proxy @key)
-      (Rec.get (Proxy @key) recIn)
-    pure (Rec.insert (Proxy @key) currEl rest)
+  RowSummonerIt tag RL.Nil pFullRow () v param m where
+  rowSummonerIt _ = it'empty
 
 instance
-  ( RL.RowToList rowOut rowListOut
-  , RL.RowToList rowIn rowListIn
-  , Row2'Mker'rows tag rowListOut rowOut m rowListIn rowIn
+  ( Monad m
+  , IsSymbol key
+  , Cons key pFocus pRowTail pRow
+  , Lacks key pRowTail
+  , RowSummon (tag key pFocus pFullRow) v param m
+  , RowSummonerIt tag
+      pRowListTail
+      pFullRow
+      pRowTail
+      v
+      param
+      m
   ) =>
-  Row2'Mker tag (Record rowOut) m (Record rowIn) where
-  row2'mker recIn = row2'mker'rows @tag @rowListOut recIn
-
-------------------------------------------------------------------
-
-class Row'Map tag tIn m tOut | tag tIn -> tOut m where
-  row'map :: String -> tIn -> m tOut
-
-class Row'Maper tag tIn m tOut | tag tIn -> tOut m where
-  row'maper :: tIn -> m tOut
-
-class
-  Row'Maper'rows tag rowListIn rowIn m rowListOut rowOut
-  | tag rowListIn -> rowIn m rowListOut rowOut where
-  row'maper'rows :: Record rowIn -> m (Record rowOut)
-
-instance Monad m => Row'Maper'rows tag RL.Nil () m RL.Nil () where
-  row'maper'rows _ = pure {}
-
-instance
-  ( IsSymbol key
-  , Row'Map tag focusIn m focusOut
-  , Lacks key rowOutTail
-  , Cons key focusOut rowOutTail rowOut
-  , Cons key focusIn rowInTail rowIn
-  , Row'Maper'rows tag rowListInTail rowInTail m rowListOutTail rowOutTail
-  , Monad m
-  ) =>
-  Row'Maper'rows tag
-    (RL.Cons key focusIn rowListInTail)
-    rowIn
-    m
-    (RL.Cons key focusOut rowListOutTail)
-    rowOut where
-  row'maper'rows recIn = do
-    rest <- row'maper'rows @tag @rowListInTail (unsafeCoerce recIn)
-    currEl <- row'map @tag @focusIn @m (reflectSymbol $ Proxy @key)
-      (Rec.get (Proxy @key) recIn)
-    pure (Rec.insert (Proxy @key) currEl rest)
-
-instance
-  ( RL.RowToList rowOut rowListOut
-  , RL.RowToList rowIn rowListIn
-  , Row'Maper'rows tag rowListIn rowIn m rowListOut rowOut
-  ) =>
-  Row'Maper tag (Record rowIn) m (Record rowOut) where
-  row'maper recIn = row'maper'rows @tag @rowListIn recIn
+  RowSummonerIt tag
+    (RL.Cons key pFocus pRowListTail)
+    pFullRow
+    pRow
+    v
+    param
+    m where
+  rowSummonerIt param =
+    it'preface (rowSummon @(tag key pFocus pFullRow) @v param) $
+      rowSummonerIt @tag @pRowListTail @pFullRow param

@@ -1,13 +1,16 @@
 export const js_rawIt_next = (rawIt) => () => rawIt.next();
 
+export const js_it_preface = (v) => (mkIt) =>
+  function* () {
+    yield v;
+    yield* mkIt();
+  };
+
 export const js_it_concat = (mkIt) =>
   function* () {
     const it = mkIt();
     for (const mkSubIt of it) {
-      const subIt = mkSubIt();
-      for (const el of subIt) {
-        yield el;
-      }
+      yield* mkSubIt();
     }
   };
 

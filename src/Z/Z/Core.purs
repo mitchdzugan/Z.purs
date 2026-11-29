@@ -86,7 +86,6 @@ module Z.Z.Core
   , may'filter
   , may'or
   , may'remove
-  , may'remove_
   , may'toArray
   , numberable'toNumber
   , obj'empty
@@ -170,8 +169,6 @@ import Data.Semiring as Semiring
 import Data.Symbol (class IsSymbol)
 import Data.Tuple as Tup
 import Data.Tuple.Nested as TupN
-import Data.Variant (class VariantMatchCases, Variant)
-import Data.Variant as Var
 import Effect (Effect)
 import Effect as Eff
 import Effect.Exception as Exc
@@ -192,7 +189,6 @@ import Routing.Duplex.Parser as DupP
 import Type.Equality (class TypeEquals)
 import Type.Proxy (Proxy(..)) as Proxy
 import Unsafe.Reference (unsafeRefEq)
-import Z.Z.Defaultable (class Generable, GDefault, default)
 
 class Numberable n where
   numberable'toNumber :: n -> Number
@@ -586,10 +582,6 @@ may'filter f m@(May.Just a) = if (f a) then m else May.Nothing
 
 may'remove :: forall a. (a -> Boolean) -> May.Maybe a -> May.Maybe a
 may'remove f = may'filter $ not <<< f
-
-may'remove_
-  :: forall a. Generable a GDefault a => Eq a => May.Maybe a -> May.Maybe a
-may'remove_ = may'filter $ not <<< ((==) default)
 
 foreign import js_arrWithInd
   :: forall v. (v -> Int -> v TupN./\ Int) -> Array v -> Array (Int TupN./\ v)

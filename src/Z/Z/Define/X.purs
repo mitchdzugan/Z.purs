@@ -117,13 +117,10 @@ import Z.Z.Define.Instance
   )
 import Z.Z.Id (IdentP'Hole, _0)
 import Z.Z.Row
-  ( class Row2'Mk
-  , class Row2'Mker
-  , class RowSummon
+  ( class RowSummon
   , class RowSummoner
   , RowSummonMap
   , RowSummonPam
-  , row2'mker
   , rowSummoner
   )
 import Z.Z.Run (Run', ctxR'askAt, ctxR'askAtB, ctxR'runAt)
@@ -172,13 +169,14 @@ instance
 class XClone v where
   xCloneImpl :: v -> Effect v
 
-foreign import data Rec''XClone :: Type
+foreign import data Rec''XClone :: Symbol -> Type -> Row Type -> Type
 
 instance
   ( XClone focus
+  , ConsSymbol p focus param' param
   ) =>
-  Row2'Mk Rec''XClone focus Effect focus where
-  row2'mk _ = xCloneImpl @focus
+  RowSummon (Rec''XClone p focus param) focus { | param } Effect where
+  rowSummon param = xCloneImpl @focus $ rec'get @p param
 
 instance
   ( Def'CloneM v Effect
@@ -186,34 +184,13 @@ instance
   XClone (EffReader v) where
   xCloneImpl v = wrap <$> cloneMImpl @v (unwrap v)
 else instance
-  ( Row2'Mker Rec''XClone (Record row) Effect (Record row)
+  ( RowSummoner (RowSummonMap row Rec''XClone) { | row } { | row } Effect
   ) =>
   XClone (Record row) where
-  xCloneImpl v = row2'mker @Rec''XClone @(Record row) @Effect v
+  xCloneImpl = rowSummoner @(RowSummonMap row Rec''XClone)
 else instance
   XClone v where
   xCloneImpl = pure
-
-foreign import data Rec''XCloner :: Symbol -> Type -> Type
-
-{-
-
-instance
-  ( XClone focus
-  ) =>
-  Row2'Mk Rec''XCloner (Effect focus) Identity focus where
-  row2'mk _ v = Identity (xCloneImpl @focus v)
-
-class Cloners :: Row Type -> Row Type -> Constraint
-class Cloners rowIn rowOut | rowIn -> rowOut where
-  cloners :: Record rowOut
-
-instance
-  Row2'Mker Rec''XCloner (Record rowOut) Identity (Record rowIn) =>
-  Cloners rowIn rowOut where
-  cloners = row2'mker @Rec''XCloner @(Record rowIn) @Identity
-
--}
 
 -------------------------------------------------------------------
 

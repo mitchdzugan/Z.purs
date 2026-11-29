@@ -25,6 +25,7 @@ module Z.Z.Util
   , jsonPairs
   , jsonSortedPairs
   , jsonVals
+  , may'remove_
   , nth
   , type (#)
   , type ($)
@@ -51,17 +52,12 @@ import Foreign as Foreign
 import Foreign.Object as FO
 import Prim.Symbol as Symbol
 import Type.Proxy as Proxy
-import Z.Z.Core (arr'drop, arr'size, arr'take, eOr'_)
+import Z.Z.Core (arr'drop, arr'size, arr'take, eOr'_, may'filter)
 import Z.Z.Core as Z
+import Z.Z.Defaultable (class Generable, GDefault, default)
 import Z.Z.Id (class Identable, id'of)
 import Z.Z.It (array, entries, obj'collect)
-import Z.Z.Variant
-  ( var'default
-  , var'encode
-  , var'inj
-  , var'inj_
-  , var'on
-  )
+import Z.Z.Variant (var'default, var'encode, var'inj, var'inj_, var'on)
 
 nth :: forall a. Array a -> Int -> Maybe.Maybe a
 nth = Array.index
@@ -104,6 +100,10 @@ jsonSortedPairs a = arr'sortWith fst $ jsonPairs a
 
 jsonLookup :: String -> Arg.Json -> Maybe.Maybe Arg.Json
 jsonLookup k = Arg.caseJsonObject Maybe.Nothing (FO.lookup k)
+
+may'remove_
+  :: forall a. Generable a GDefault a => Eq a => Maybe.Maybe a -> Maybe.Maybe a
+may'remove_ = may'filter $ not <<< ((==) default)
 
 id :: forall a. a -> a
 id a = a

@@ -27,6 +27,7 @@ module Z.Z.It
   , it'maximumWith
   , it'minimum
   , it'minimumWith
+  , it'preface
   , it'process
   , it'range
   , it'reduce
@@ -256,6 +257,10 @@ it'concat
   :: forall itO itI a. Iterable itI a => Iterable itO itI => itO -> Iterator a
 it'concat itO = js_it_concat $ iter itO <#> iter
 
+it'preface
+  :: forall it a. Iterable it a => a -> it -> Iterator a
+it'preface v it = js_it_preface v $ iter it
+
 it'extremeWith
   :: forall it b a
    . Iterable it b
@@ -473,6 +478,8 @@ foreign import js_it_takeWhile
   :: forall a. (a -> Boolean) -> Iterator a -> Iterator a
 
 foreign import js_it_concat :: forall a. Iterator (Iterator a) -> Iterator a
+
+foreign import js_it_preface :: forall a. a -> Iterator a -> Iterator a
 
 foreign import js_it_map :: forall a b. (a -> b) -> Iterator a -> Iterator b
 

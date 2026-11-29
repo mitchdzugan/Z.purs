@@ -51,7 +51,6 @@ import Z.Z.ThenableR
   , thenableR'ask
   , thenableR'runAsync
   )
-import Z.Z.Variant (variant'handle, variant'mkers)
 
 {-
 runMain :: Future (Either String (Array Int))

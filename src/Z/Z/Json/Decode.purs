@@ -69,12 +69,7 @@ import Z.Z.Core
 import Z.Z.Core as Z
 import Z.Z.It (entries, forM, list'collect, obj'collect)
 import Z.Z.Passable (pass)
-import Z.Z.Row
-  ( class RowSummon
-  , class RowSummoner
-  , RowSummonMk
-  , rowSummoner
-  )
+import Z.Z.Row (class RowSummon, class RowSummoner, RowSummonMk, rowSummoner)
 import Z.Z.Run (ctx'expand)
 import Z.Z.SorN (SorN)
 import Z.Z.Util (nth)
@@ -301,7 +296,7 @@ instance
   xDecodeJson json = var'decodeImpl json
 
 instance XDecodeJson JsonDecodeError where
-  xDecodeJson json = var'decodeImpl json
+  xDecodeJson json = wrap <$> var'decodeImpl json
 
 instance EncodeJson JsonDecodeError where
   encodeJson x = var'encode x
@@ -345,7 +340,7 @@ else instance
         (xDecodeJson @focus)
         jsonOr_
 
-foreign import data Var''XDecode :: Type
+foreign import data Var''XDecode :: Symbol -> Type -> Row Type -> Type
 
 type RunDecodeX x = (@@->) (DecoderX x)
 
@@ -354,6 +349,18 @@ instance
   ) =>
   Variant'Mk Var''XDecode focus Json ((@@->) (DecoderX ())) where
   variant'mk json = xDecodeJson @focus json
+
+instance
+  ( XDecodeJson focus
+  , IsSymbol p
+  ) =>
+  RowSummon (Var''XDecode p focus focusFull)
+    (Maybe focus)
+    (String /\ Json)
+    ((@@->) (DecoderX ())) where
+  rowSummon (atS /\ injJ) =
+    if atS == reflectSymbol (Proxy @p) then Just <$> xDecodeJson @focus injJ
+    else pure Nothing
 
 var'decodeImpl
   :: forall @to x
