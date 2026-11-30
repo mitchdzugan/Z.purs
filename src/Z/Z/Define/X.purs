@@ -3,6 +3,7 @@ module Z.Z.Define.X
   , DefM'Assign
   , EffReader'R
   , EffReader'RW
+  , EffReader'RWable
   , EffReader'W
   , EffReader(..)
   , RWTag'R
@@ -122,7 +123,13 @@ import Z.Z.Row
   , class RowMRecordMapTo
   , rowRec
   )
-import Z.Z.Run (Run', ctxR'askAt, ctxR'askAtB, ctxR'runAt)
+import Z.Z.Run2
+  ( type (@*->)
+  , RunRowFn
+  , ctxR'askAt
+  , ctxR'askAtB
+  , ctxR'runAt
+  )
 
 newtype EffReader r = EffReader r
 
@@ -139,9 +146,12 @@ newtype RWableEffReader rw r = RW r
 
 derive instance Newtype (RWableEffReader rw r) _
 
-type EffReader'R v = EffReader (RWableEffReader RWTag'R v)
-type EffReader'RW v = EffReader (RWableEffReader RWTag'RW v)
-type EffReader'W v = EffReader (RWableEffReader RWTag'W v)
+type EffReader'RWable :: forall k. k -> Type -> Type
+type EffReader'RWable rw v = EffReader (RWableEffReader rw v)
+
+type EffReader'R v = EffReader'RWable RWTag'R v
+type EffReader'RW v = EffReader'RWable RWTag'RW v
+type EffReader'W v = EffReader'RWable RWTag'W v
 
 class RWTag'CanRead :: forall k. k -> Constraint
 class RWTag'CanRead t
@@ -229,23 +239,21 @@ else instance
   xMkImpl = pure
 
 xEval
-  :: forall rt @p x' x @v param a
+  :: forall @p x' x @v param a
    . XMk v param
   => IsSymbol p
   => Cons p v x' x
   => param
-  -> Run' rt x a
-  -> Run' rt x' a
+  -> RunRowFn x x' a a
 xEval param m = unsafeRunEffM (xMkImpl @v param) >>= \v -> ctxR'runAt @p v m
 
 xEval_
-  :: forall rt @p x' x @v param a
+  :: forall @p x' x @v param a
    . XMk v param
   => IsSymbol p
   => Cons p v x' x
   => Def'Default param
-  => Run' rt x a
-  -> Run' rt x' a
+  => RunRowFn x x' a a
 xEval_ = xEval @p defDefault
 
 -------------------------------------------------------------------
@@ -312,57 +320,53 @@ instance
   instCallImpl param = instRWCallImpl @rw @method param <<< unwrap
 
 xRun
-  :: forall rt @p x' x @v param frozen a
+  :: forall @p x' x @v param frozen a
    . IsSymbol p
   => Cons p v x' x
   => XMk v param
   => XFreeze v frozen
   => param
-  -> Run' rt x a
-  -> Run' rt x' (a /\ frozen)
+  -> RunRowFn x x' a (a /\ frozen)
 xRun param m = xEval @p param do
   a <- m
   frozen <- ctxR'askAt @p <#> unsafePerformEffect <<< xFreezeImpl @v
   pure (a /\ frozen)
 
 xRun_
-  :: forall rt @p x' x @v param frozen a
+  :: forall @p x' x @v param frozen a
    . IsSymbol p
   => Cons p v x' x
   => XMk v param
   => XFreeze v frozen
   => Def'Default param
-  => Run' rt x a
-  -> Run' rt x' (a /\ frozen)
+  => RunRowFn x x' a (a /\ frozen)
 xRun_ = xRun @p defDefault
 
 xExec
-  :: forall rt @p x' x @v param frozen
+  :: forall @p x' x @v param frozen
    . IsSymbol p
   => Cons p v x' x
   => XMk v param
   => XFreeze v frozen
   => param
-  -> Run' rt x Unit
-  -> Run' rt x' frozen
+  -> RunRowFn x x' Unit frozen
 xExec param m = xRun @p param m <#> snd
 
 xExec_
-  :: forall rt @p x' x @v param frozen
+  :: forall @p x' x @v param frozen
    . IsSymbol p
   => Cons p v x' x
   => XMk v param
   => XFreeze v frozen
   => Def'Default param
-  => Run' rt x Unit
-  -> Run' rt x' frozen
+  => RunRowFn x x' Unit frozen
 xExec_ = xExec @p defDefault
 
 -------------------------------------------------------------------
 class XMethod
   :: forall k1 k2. k1 -> k2 -> Row Type -> Type -> Type -> Constraint
 class XMethod p tag x param result | p tag x -> param result where
-  xCall :: forall rt. param -> Run' rt x result
+  xCall :: param -> x @*-> result
 
 instance
   ( XInstFn tag value param result
@@ -377,7 +381,7 @@ instance
 class XProperty
   :: forall k1 k2. k1 -> k2 -> Row Type -> Type -> Constraint
 class XProperty p tag x result | p tag x -> result where
-  xGet :: forall rt. Run' rt x result
+  xGet :: x @*-> result
 
 instance
   ( XInstFn tag value param result
@@ -393,12 +397,12 @@ instance
 -------------------------------------------------------------------
 
 xFreeze
-  :: forall rt @p plns x v frozen
+  :: forall @p plns x v frozen
    . IsSymbol p
   => ParseSymbol p plns
   => ConstructBarlow plns (Forget v) (Record x) (Record x) v v
   => XFreeze v frozen
-  => Run' rt x frozen
+  => x @*-> frozen
 xFreeze = ctxR'askAtB @p @v <#> \v -> unsafePerformEffect $ xFreezeImpl v
 
 -----------------------------------------
@@ -408,206 +412,206 @@ foreign import data DefL'Assign :: Type
 type DefM'Assign = DefL'Method DefL'Assign
 
 xAssign
-  :: forall rt @p x param
+  :: forall @p x param
    . XMethod p DefM'Assign x param Unit
-  => (param -> Run' rt x Unit)
+  => (param -> x @*-> Unit)
 xAssign = xCall @p @DefM'Assign
 
 -----------------------------------------
 
 xAddAt
-  :: forall rt @p x param it
+  :: forall @p x param it
    . XMethod p DefM'AddAt x (param /\ it) Unit
-  => (param -> it -> Run' rt x Unit)
-xAddAt = curry (xCall @p @DefM'AddAt)
+  => (param -> it -> x @*-> Unit)
+xAddAt param it = xCall @p @DefM'AddAt (param /\ it)
 
 xAdd
-  :: forall rt @p x it
+  :: forall @p x it
    . XMethod p DefM'AddAt x (IdentP'Hole /\ it) Unit
-  => (it -> Run' rt x Unit)
+  => (it -> x @*-> Unit)
 xAdd = xAddAt @p _0
 
 -----------------------------------------
 
 xConsAt
-  :: forall rt @p x param el
+  :: forall @p x param el
    . XMethod p DefM'ConsAt x (param /\ el) Unit
-  => (param -> el -> Run' rt x Unit)
-xConsAt = curry (xCall @p @DefM'ConsAt)
+  => (param -> el -> x @*-> Unit)
+xConsAt p el = xCall @p @DefM'ConsAt (p /\ el)
 
 xCons
-  :: forall rt @p x el
+  :: forall @p x el
    . XMethod p DefM'ConsAt x (IdentP'Hole /\ el) Unit
-  => (el -> Run' rt x Unit)
+  => (el -> x @*-> Unit)
 xCons = xConsAt @p _0
 
 -----------------------------------------
 
 xPushAt
-  :: forall rt @p x param el
+  :: forall @p x param el
    . XMethod p DefM'PushAt x (param /\ el) Unit
-  => (param -> el -> Run' rt x Unit)
-xPushAt = curry (xCall @p @DefM'PushAt)
+  => (param -> el -> x @*-> Unit)
+xPushAt param el = xCall @p @DefM'PushAt (param /\ el)
 
 xPush
-  :: forall rt @p x el
+  :: forall @p x el
    . XMethod p DefM'PushAt x (IdentP'Hole /\ el) Unit
-  => (el -> Run' rt x Unit)
+  => (el -> x @*-> Unit)
 xPush = xPushAt @p _0
 
 -----------------------------------------
 
 xInsert
-  :: forall rt @p x k v
+  :: forall @p x k v
    . XMethod p DefM'Insert x (k /\ v) Unit
-  => (k -> v -> Run' rt x Unit)
-xInsert = curry (xCall @p @DefM'Insert)
+  => (k -> v -> x @*-> Unit)
+xInsert k v = xCall @p @DefM'Insert (k /\ v)
 
 -----------------------------------------
 
 xClearAt
-  :: forall rt @p x param
+  :: forall @p x param
    . XMethod p DefM'ClearAt x param Unit
-  => (param -> Run' rt x Unit)
+  => (param -> x @*-> Unit)
 xClearAt = xCall @p @DefM'ClearAt
 
 xClear
-  :: forall rt @p x
+  :: forall @p x
    . XMethod p DefM'ClearAt x IdentP'Hole Unit
-  => Run' rt x Unit
+  => x @*-> Unit
 xClear = xClearAt @p _0
 
 -----------------------------------------
 
 xDelete
-  :: forall rt @p x k
+  :: forall @p x k
    . XMethod p DefM'Delete x k Unit
-  => (k -> Run' rt x Unit)
+  => (k -> x @*-> Unit)
 xDelete = xCall @p @DefM'Delete
 
 -----------------------------------------
 
 xLookup
-  :: forall rt @p x k v
+  :: forall @p x k v
    . XMethod p DefM'Lookup x k (Maybe v)
-  => (k -> Run' rt x (Maybe v))
+  => (k -> x @*-> (Maybe v))
 xLookup = xCall @p @DefM'Lookup
 
 xLookupOrImpl
-  :: forall rt @p x k v
+  :: forall @p x k v
    . XMethod p DefM'Lookup x k (Maybe v)
-  => ((Unit -> v) -> k -> Run' rt x v)
+  => ((Unit -> v) -> k -> x @*-> v)
 xLookupOrImpl mkMissing k = xLookup @p k <#> case _ of
   Just v -> v
   _ -> mkMissing unit
 
 xLookupOr
-  :: forall rt @p x k lz v
+  :: forall @p x k lz v
    . XMethod p DefM'Lookup x k (Maybe v)
   => LazyVal lz v
-  => (lz -> k -> Run' rt x v)
+  => (lz -> k -> x @*-> v)
 xLookupOr missing = xLookupOrImpl @p (lazyVal missing)
 
 xHas
-  :: forall rt @p x k v
+  :: forall @p x k v
    . XMethod p DefM'Lookup x k (Maybe v)
-  => (k -> Run' rt x Boolean)
+  => (k -> x @*-> Boolean)
 xHas k = isJust <$> xLookup @p k
 
 xAlter
-  :: forall rt @p x k v
+  :: forall @p x k v
    . XMethod p DefM'Lookup x k (Maybe v)
   => XMethod p DefM'Insert x (k /\ v) Unit
   => XMethod p DefM'Delete x k Unit
-  => (k -> (Maybe v -> Maybe v) -> Run' rt x Unit)
+  => (k -> (Maybe v -> Maybe v) -> x @*-> Unit)
 xAlter k f = xLookup @p k <#> f >>= case _ of
   Just v -> xInsert @p k v
   _ -> xDelete @p k
 
 xReplace
-  :: forall rt @p x k v
+  :: forall @p x k v
    . XMethod p DefM'Lookup x k (Maybe v)
   => XMethod p DefM'Insert x (k /\ v) Unit
   => XMethod p DefM'Delete x k Unit
-  => (k -> v -> Run' rt x Unit)
+  => (k -> v -> x @*-> Unit)
 xReplace k v = xAlter @p k $ map $ const v
 
 xModify
-  :: forall rt @p x k v
+  :: forall @p x k v
    . XMethod p DefM'Lookup x k (Maybe v)
   => XMethod p DefM'Insert x (k /\ v) Unit
   => XMethod p DefM'Delete x k Unit
-  => (k -> (v -> v) -> Run' rt x Unit)
+  => (k -> (v -> v) -> x @*-> Unit)
 xModify k f = xAlter @p k $ map f
 
 -----------------------------------------
 
 xEntriesAt
-  :: forall rt @p x param entK entV
+  :: forall @p x param entK entV
    . XMethod p DefM'EntriesAt x param (Array (entK /\ entV))
-  => (param -> Run' rt x (Array (entK /\ entV)))
+  => (param -> x @*-> (Array (entK /\ entV)))
 xEntriesAt = xCall @p @DefM'EntriesAt
 
 xEntries
-  :: forall rt @p x entK entV
+  :: forall @p x entK entV
    . XMethod p DefM'EntriesAt x IdentP'Hole (Array (entK /\ entV))
-  => Run' rt x (Array (entK /\ entV))
+  => x @*-> (Array (entK /\ entV))
 xEntries = xEntriesAt @p _0
 
 -----------------------------------------
 
 xHeadKeysAt
-  :: forall rt @p x param headK
+  :: forall @p x param headK
    . XMethod p DefM'HeadKeysAt x param (Array headK)
-  => (param -> Run' rt x (Array headK))
+  => (param -> x @*-> (Array headK))
 xHeadKeysAt = xCall @p @DefM'HeadKeysAt
 
 xHeadKeys
-  :: forall rt @p x headK
+  :: forall @p x headK
    . XMethod p DefM'HeadKeysAt x IdentP'Hole (Array headK)
-  => Run' rt x (Array headK)
+  => x @*-> (Array headK)
 xHeadKeys = xHeadKeysAt @p _0
 
 -----------------------------------------
 
 xHeadEntriesAt
-  :: forall rt @p x param headK headE
+  :: forall @p x param headK headE
    . XMethod p DefM'HeadEntriesAt x param (Array (headK /\ Array headE))
-  => (param -> Run' rt x (Array (headK /\ Array headE)))
+  => (param -> x @*-> (Array (headK /\ Array headE)))
 xHeadEntriesAt = xCall @p @DefM'HeadEntriesAt
 
 xHeadEntries
-  :: forall rt @p x headK headE
+  :: forall @p x headK headE
    . XMethod p DefM'HeadEntriesAt x IdentP'Hole (Array (headK /\ Array headE))
-  => Run' rt x (Array (headK /\ Array headE))
+  => x @*-> (Array (headK /\ Array headE))
 xHeadEntries = xHeadEntriesAt @p _0
 
 -----------------------------------------
 
 xSizeAt
-  :: forall rt @p x param
+  :: forall @p x param
    . XMethod p DefM'SizeAt x param Int
-  => (param -> Run' rt x Int)
+  => (param -> x @*-> Int)
 xSizeAt = xCall @p @DefM'SizeAt
 
 xSize
-  :: forall rt @p x
+  :: forall @p x
    . XMethod p DefM'SizeAt x IdentP'Hole Int
-  => Run' rt x Int
+  => x @*-> Int
 xSize = xSizeAt @p _0
 
 -----------------------------------------
 
 xHeadSizeAt
-  :: forall rt @p x param
+  :: forall @p x param
    . XMethod p DefM'HeadSizeAt x param Int
-  => (param -> Run' rt x Int)
+  => (param -> x @*-> Int)
 xHeadSizeAt = xCall @p @DefM'HeadSizeAt
 
 xHeadSize
-  :: forall rt @p x
+  :: forall @p x
    . XMethod p DefM'HeadSizeAt x IdentP'Hole Int
-  => Run' rt x Int
+  => x @*-> Int
 xHeadSize = xHeadSizeAt @p _0
 
 type XParam :: Type -> Type -> Type -> Type

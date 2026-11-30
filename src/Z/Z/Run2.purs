@@ -10,6 +10,7 @@ module Z.Z.Run2
   , RunG1
   , RunJoin
   , RunS
+  , RunRowFn
   , class RunRt
   , ctx'clone
   , ctx'expand
@@ -98,6 +99,13 @@ infixl 3 type RunG1 as @*->
 infixl 3 type RunS as @.->
 infixl 3 type RunA as @^->
 infixl 2 type RunJoin as *->
+
+type RunRowFn xIn xOut inRes outRes =
+  forall rt
+   . RunRt rt xIn
+  => RunRt rt xOut
+  => Run' rt xIn inRes
+  -> Run' rt xOut outRes
 
 class
   ( ThenableR'RT (ThenableR rt)

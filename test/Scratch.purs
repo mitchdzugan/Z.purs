@@ -35,7 +35,7 @@ import Z.Z.Eff.Ref (XRef, XRef'W)
 import Z.Z.HashMap (hm2d'collect)
 import Z.Z.Id (IdentP'Full(..), _0, identP'els)
 import Z.Z.It (it'forM, it'forM_, it'maximum, it'minimum, it'range)
-import Z.Z.Run
+import Z.Z.Run2
   ( Future
   , RunS
   , ctxE'failAt
@@ -43,8 +43,9 @@ import Z.Z.Run
   , ctxE'runAt
   , ctxR'askAt
   , ctxR'runAt
+  , ctxS'run
   )
-import Z.Z.ThenableR
+import Z.Z.ThenableR2
   ( async'fromEff
   , async'run
   , async'run_
@@ -212,7 +213,7 @@ main = do
     [ (+) 1 ((+) 2 ((+) 3 ((+) 4 5)))
     , (+) 1 $ (+) 2 $ (+) 3 $ (+) 4 5
     ]
-  traceM $ sync'x do
+  traceM $ ctxS'run do
     traceM "-"
     tmp <- xExec @"s" @(XRef'W Int) 123 do
       xAssign @"s" 111

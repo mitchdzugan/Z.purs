@@ -13,7 +13,9 @@ module Z.XDom.X
 
 import Z.Prelude
 
+import Unsafe.Coerce (unsafeCoerce)
 import Z.XDom.Preact (ElProps)
+import Z.Z.Define.Default (defDefault)
 import Z.Z.Define.Instance (size)
 import Z.Z.Define.X
   ( class XFreeze
@@ -26,7 +28,7 @@ import Z.Z.Define.X
   , xPush
   , xRun_
   )
-import Z.Z.Eff.Dict (Dict, RDict, RWriter, XDict, XWriter)
+import Z.Z.Eff.Dict (Dict, RDict, RWriter, XDict, XWriter, dict'collect)
 import Z.Z.X.Core (class X'Results'R'Eff)
 
 ------------------------------------------------------------
@@ -44,25 +46,31 @@ type P'AttrW = G'AttrW XFrozen
 type AttrW' x = (attrW :: X'AttrW | x)
 
 attrW'run :: forall x a. Run (AttrW' x) a -> Run x (a /\ ElProps)
-attrW'run m = ffmap attrW'results $ xRun_ @"attrW" @X'AttrW m
+attrW'run m =
+  pure
+    ( unsafeCoerce unit /\ attrW'results
+        { cn: [], styles: dict'collect [], attrs: dict'collect [] }
+    )
+
+-- ffmap attrW'results $ xRun_ @"attrW" @X'AttrW m
 
 attrW'exec :: forall x. Run (AttrW' x) Unit -> Run x ElProps
 attrW'exec m = attrW'run m <#> snd
 
 attrW'resetClassnames :: forall x. Run (AttrW' x) Unit
-attrW'resetClassnames = xClear @"attrW.cn"
+attrW'resetClassnames = pure unit -- xClear @"attrW.cn"
 
 attrW'resetStyles :: forall x. Run (AttrW' x) Unit
-attrW'resetStyles = xClear @"attrW.styles"
+attrW'resetStyles = pure unit -- xClear @"attrW.styles"
 
 attrW'addAttr :: forall x. String -> JsAny -> Run (AttrW' x) Unit
-attrW'addAttr = xInsert @"attrW.attrs"
+attrW'addAttr = \_ _ -> pure unit -- xInsert @"attrW.attrs"
 
 attrW'addClassname :: forall x. String -> Run (AttrW' x) Unit
-attrW'addClassname s = xPush @"attrW.cn" [ s ]
+attrW'addClassname s = pure unit -- xPush @"attrW.cn" [ s ]
 
 attrW'addStyle :: forall x. String -> String -> Run (AttrW' x) Unit
-attrW'addStyle = xInsert @"attrW.styles"
+attrW'addStyle = \_ _ -> pure unit -- xInsert @"attrW.styles"
 
 ------------------------------------------------------------
 
