@@ -26,10 +26,9 @@ import Data.Newtype (class Newtype, unwrap)
 import Data.Tuple.Nested (type (/\), (/\))
 import Type.Proxy (Proxy(..))
 import Z.Z.Row
-  ( class RowSummon
-  , class RowSummoner
-  , RowSummonMk
-  , rowSummoner
+  ( class RowHandler
+  , class RowMRecordMk
+  , rowRec
   )
 
 data G2 :: forall @k1 @k2. k1 -> k2 -> Type
@@ -122,19 +121,19 @@ derive instance Newtype Int'Default1 _
 instance Generable Int'Default1 _gdesc Int'Default1 where
   mkGenerable = Int'Default1 1
 
-instance
-  ( RowSummoner (RowSummonMk row Rec''GDefault) (Record row) Unit Identity
-  ) =>
-  Generable (Record row) GDefault (Record row) where
-  mkGenerable = unwrap $ rowSummoner @(RowSummonMk row Rec''GDefault) unit
-
 foreign import data Rec''GDefault :: Symbol -> Type -> Row Type -> Type
 
 instance
   ( Generable focus GDefault focus
   ) =>
-  RowSummon (Rec''GDefault p focus focusFull) focus Unit Identity where
-  rowSummon _ = Identity (mkGenerable @focus @GDefault)
+  RowHandler (Rec''GDefault p focus focusFull) Unit (Identity focus) where
+  handleRow _ = Identity (mkGenerable @focus @GDefault)
+
+instance
+  ( RowMRecordMk Rec''GDefault row rowList Unit Identity
+  ) =>
+  Generable (Record row) GDefault (Record row) where
+  mkGenerable = unwrap $ rowRec @Rec''GDefault @row unit
 
 g
   :: forall @tag v

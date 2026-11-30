@@ -29,6 +29,7 @@ module Z.Z.Util
   , nth
   , type (#)
   , type ($)
+  , var'inj_
   ) where
 
 import Prelude
@@ -44,12 +45,14 @@ import Data.Maybe as Maybe
 import Data.Newtype (class Newtype, unwrap, wrap)
 import Data.Ord as Ord
 import Data.Ordering as Ordering
+import Data.Symbol (class IsSymbol)
 import Data.Tuple (fst)
 import Data.Tuple as Tup
 import Data.Tuple.Nested (type (/\), (/\))
 import Data.Variant (Variant)
 import Foreign as Foreign
 import Foreign.Object as FO
+import Prim.Row (class Cons)
 import Prim.Symbol as Symbol
 import Type.Proxy as Proxy
 import Z.Z.Core (arr'drop, arr'size, arr'take, eOr'_, may'filter)
@@ -57,7 +60,10 @@ import Z.Z.Core as Z
 import Z.Z.Defaultable (class Generable, GDefault, default)
 import Z.Z.Id (class Identable, id'of)
 import Z.Z.It (array, entries, obj'collect)
-import Z.Z.Variant (var'default, var'encode, var'inj, var'inj_, var'on)
+import Z.Z.Variant
+  ( class IsVariant
+  , var'inj
+  )
 
 nth :: forall a. Array a -> Int -> Maybe.Maybe a
 nth = Array.index
@@ -104,6 +110,15 @@ jsonLookup k = Arg.caseJsonObject Maybe.Nothing (FO.lookup k)
 may'remove_
   :: forall a. Generable a GDefault a => Eq a => Maybe.Maybe a -> Maybe.Maybe a
 may'remove_ = may'filter $ not <<< ((==) default)
+
+var'inj_
+  :: forall t v' v @l a
+   . IsSymbol l
+  => Cons l a v' v
+  => IsVariant t v
+  => Generable a GDefault a
+  => t
+var'inj_ = var'inj @l default
 
 id :: forall a. a -> a
 id a = a

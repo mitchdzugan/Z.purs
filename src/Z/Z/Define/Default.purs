@@ -20,10 +20,9 @@ import Type.Proxy (Proxy(..))
 import Z.Z.Define.Core (class Define)
 import Z.Z.It (Iterator, iter)
 import Z.Z.Row
-  ( class RowSummon
-  , class RowSummoner
-  , RowSummonMk
-  , rowSummoner
+  ( class RowHandler
+  , class RowMRecordMk
+  , rowRec
   )
 
 foreign import data DefL'Default :: Type -> Type
@@ -113,13 +112,13 @@ foreign import data Rec''Default :: Symbol -> Type -> Row Type -> Type
 instance
   ( Def'Default focus
   ) =>
-  RowSummon (Rec''Default p focus fullRow) focus Unit Identity where
-  rowSummon _ = Identity (defDefault @focus)
+  RowHandler (Rec''Default p focus fullRow) Unit (Identity focus) where
+  handleRow _ = Identity (defDefault @focus)
 
 instance
-  ( RowSummoner (RowSummonMk row Rec''Default) (Record row) Unit Identity
+  ( RowMRecordMk Rec''Default vRow vRowList Unit Identity
   ) =>
-  Def'Default (Record row) where
-  defDefault = unwrap $ rowSummoner @(RowSummonMk row Rec''Default) unit
+  Def'Default (Record vRow) where
+  defDefault = unwrap $ rowRec @Rec''Default @vRow unit
 
 -----------

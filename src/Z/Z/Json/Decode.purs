@@ -7,7 +7,7 @@ module Z.Z.Json.Decode
   , Rec''XDecode
   , RunDecodeX
   , Var''XDecode
-  , X''XDecode
+  , RunDecode_
   , class XDecodeJson
   , dec'atIndex
   , dec'atKey
@@ -54,13 +54,15 @@ import Foreign (Foreign)
 import Foreign.Object (Object)
 import Type.Proxy (Proxy(..))
 import Z.Z.Core
-  ( JsError
+  ( class ConsSymbol
+  , JsError
   , PureJsError
   , PureParseError
   , eOr'_
   , fromPureJsError
   , fromPureParseError
   , jsonFromForeign
+  , lz
   , mapL
   , may'_
   , may'filter
@@ -69,32 +71,19 @@ import Z.Z.Core
 import Z.Z.Core as Z
 import Z.Z.It (entries, forM, list'collect, obj'collect)
 import Z.Z.Passable (pass)
-import Z.Z.Row (class RowSummon, class RowSummoner, RowSummonMk, rowSummoner)
+import Z.Z.Row
+  ( class RowFirst
+  , class RowHandler
+  , class RowMRecordMk
+  , rowFirst
+  , rowRec
+  )
 import Z.Z.Run (ctx'expand)
 import Z.Z.SorN (SorN)
-import Z.Z.Util (nth)
-import Z.Z.Variant
-  ( class Variant'Mk
-  , class Variant'Mker
-  , var'encode
-  , var'inj
-  , var'inj_
-  , variant'mkers
-  )
+import Z.Z.Util (nth, var'inj_)
+import Z.Z.Variant (var'encode, var'inj)
 import Z.Z.X.Core (Run)
-import Z.Z.X.Index
-  ( type (@@->)
-  , E'
-  , R'
-  , X'R
-  , e'fail
-  , e'try
-  , r'ask
-  , r'run
-  , r'run''
-  , sync'x
-  )
-import Z.Z.X.Method (x'extract)
+import Z.Z.X.Index (type (@@->), E', R', e'fail, e'try, r'ask, r'run, sync'x)
 
 type JsonDecodeError'row =
   ( typeMismatch :: String
@@ -283,16 +272,16 @@ instance XDecodeJson el => XDecodeJson (List el) where
   xDecodeJson = decodeViaArray (list'collect) "List"
 
 instance
-  ( RowSummoner (RowSummonMk r Rec''XDecode) (Record r) (Object Json) X''XDecode
+  ( RowMRecordMk Rec''XDecode r rl (Object Json) RunDecode_
   ) =>
   XDecodeJson (Record r) where
   xDecodeJson json = do
     obj <- caseJsonObject (dec'fail $ dec'typeMismatch "Object") pure json
-    ctx'expand (rowSummoner @(RowSummonMk r Rec''XDecode) obj)
+    ctx'expand (rowRec @Rec''XDecode @r obj)
 
 instance
-  Variant'Mker Var''XDecode (Variant r) Json ((@@->) (DecoderX ())) =>
-  XDecodeJson (Variant r) where
+  RowFirst Var''XDecode row (String /\ Json) RunDecode_ row =>
+  XDecodeJson (Variant row) where
   xDecodeJson json = var'decodeImpl json
 
 instance XDecodeJson JsonDecodeError where
@@ -308,17 +297,17 @@ instance Show JsonDecodeError where
 
 foreign import data Rec''XDecode :: Symbol -> Type -> Row Type -> Type
 
-type X''XDecode = (@@->) (DecoderX ())
+type RunDecodeX x = (@@->) (DecoderX x)
+type RunDecode_ = RunDecodeX ()
 
 instance
   ( XDecodeJson focus
   , IsSymbol p
   ) =>
-  RowSummon (Rec''XDecode p (Maybe focus) pRow)
-    (Maybe focus)
+  RowHandler (Rec''XDecode p (Maybe focus) pRow)
     (Object Json)
-    X''XDecode where
-  rowSummon jsonObj = do
+    (RunDecode_ (Maybe focus)) where
+  handleRow jsonObj = do
     let key = reflectSymbol (Proxy @p)
     dec'wrapErrs (dec'atKey key) do
       let removeNull = caseJsonNull true (const false)
@@ -330,8 +319,8 @@ else instance
   ( XDecodeJson focus
   , IsSymbol p
   ) =>
-  RowSummon (Rec''XDecode p focus pRow) focus (Object Json) X''XDecode where
-  rowSummon jsonObj = do
+  RowHandler (Rec''XDecode p focus pRow) (Object Json) (RunDecode_ focus) where
+  handleRow jsonObj = do
     let key = reflectSymbol (Proxy @p)
     dec'wrapErrs (dec'atKey key) do
       let jsonOr_ = obj'lookup key jsonObj
@@ -342,40 +331,29 @@ else instance
 
 foreign import data Var''XDecode :: Symbol -> Type -> Row Type -> Type
 
-type RunDecodeX x = (@@->) (DecoderX x)
-
 instance
   ( XDecodeJson focus
+  , ConsSymbol p focus focusFull' focusFull
   ) =>
-  Variant'Mk Var''XDecode focus Json ((@@->) (DecoderX ())) where
-  variant'mk json = xDecodeJson @focus json
-
-instance
-  ( XDecodeJson focus
-  , IsSymbol p
-  ) =>
-  RowSummon (Var''XDecode p focus focusFull)
-    (Maybe focus)
+  RowHandler (Var''XDecode p focus focusFull)
     (String /\ Json)
-    ((@@->) (DecoderX ())) where
-  rowSummon (atS /\ injJ) =
+    (RunDecode_ (Maybe focus)) where
+  handleRow (atS /\ injJ) =
     if atS == reflectSymbol (Proxy @p) then Just <$> xDecodeJson @focus injJ
     else pure Nothing
 
 var'decodeImpl
-  :: forall @to x
-   . Variant'Mker Var''XDecode to Json ((@@->) (DecoderX ()))
+  :: forall x @r
+   . RowFirst Var''XDecode r (String /\ Json) RunDecode_ r
   => Json
-  -> RunDecodeX x to
+  -> RunDecodeX x (Variant r)
 var'decodeImpl json = do
   xDecodeJson json >>= onDecodeGeneric
   where
-  onDecodeGeneric :: { inj :: Json, at :: String } -> RunDecodeX x to
-  onDecodeGeneric { inj, at } = may'_
-    (dec'fail $ dec'atKey at $ dec'unexpectedValue inj)
-    (\f -> ctx'expand (f inj))
-    (obj'lookup at decoders)
-  decoders = variant'mkers @Var''XDecode @to
+  onDecodeGeneric :: { inj :: Json, at :: String } -> RunDecodeX x (Variant r)
+  onDecodeGeneric { inj, at } = bind
+    (ctx'expand $ rowFirst @Var''XDecode @r (at /\ inj))
+    (may'_ (lz \_ -> dec'fail $ dec'atKey at $ dec'unexpectedValue inj) pure)
 
 ----------------------------------------------------------------------
 

@@ -117,11 +117,10 @@ import Z.Z.Define.Instance
   )
 import Z.Z.Id (IdentP'Hole, _0)
 import Z.Z.Row
-  ( class RowSummon
-  , class RowSummoner
-  , RowSummonMap
-  , RowSummonPam
-  , rowSummoner
+  ( class RowHandler
+  , class RowMRecordMap
+  , class RowMRecordMapTo
+  , rowRec
   )
 import Z.Z.Run (Run', ctxR'askAt, ctxR'askAtB, ctxR'runAt)
 
@@ -175,8 +174,8 @@ instance
   ( XClone focus
   , ConsSymbol p focus param' param
   ) =>
-  RowSummon (Rec''XClone p focus param) focus { | param } Effect where
-  rowSummon param = xCloneImpl @focus $ rec'get @p param
+  RowHandler (Rec''XClone p focus param) { | param } (Effect focus) where
+  handleRow param = xCloneImpl @focus $ rec'get @p param
 
 instance
   ( Def'CloneM v Effect
@@ -184,10 +183,10 @@ instance
   XClone (EffReader v) where
   xCloneImpl v = wrap <$> cloneMImpl @v (unwrap v)
 else instance
-  ( RowSummoner (RowSummonMap row Rec''XClone) { | row } { | row } Effect
+  ( RowMRecordMap Rec''XClone vRow vRowList { | vRow } Effect vRow vRowList
   ) =>
-  XClone (Record row) where
-  xCloneImpl = rowSummoner @(RowSummonMap row Rec''XClone)
+  XClone (Record vRow) where
+  xCloneImpl = rowRec @Rec''XClone @vRow
 else instance
   XClone v where
   xCloneImpl = pure
@@ -212,8 +211,8 @@ instance
   , ConsSymbol p focusParam param' param
   , ConsSymbol p focusOut out' out
   ) =>
-  RowSummon (Rec''XMk p focusOut out) focusOut { | param } Effect where
-  rowSummon param = xMkImpl @focusOut $ rec'get @p param
+  RowHandler (Rec''XMk p focusOut out) { | param } (Effect focusOut) where
+  handleRow param = xMkImpl @focusOut $ rec'get @p param
 
 instance
   ( Def'MkM v Effect param
@@ -221,10 +220,10 @@ instance
   XMk (EffReader v) param where
   xMkImpl v = wrap <$> mkMImpl v
 else instance
-  ( RowSummoner (RowSummonPam row Rec''XMk) { | row } { | rowParam } Effect
+  ( RowMRecordMapTo Rec''XMk pRow pRowList Record paramRow paramRowList Effect
   ) =>
-  XMk { | row } { | rowParam } where
-  xMkImpl = rowSummoner @(RowSummonPam row Rec''XMk)
+  XMk { | pRow } { | paramRow } where
+  xMkImpl = rowRec @Rec''XMk @pRow
 else instance
   XMk v v where
   xMkImpl = pure
@@ -283,8 +282,8 @@ instance
   ( XFreeze focusV focusFrozen
   , ConsSymbol p focusV r' r
   ) =>
-  RowSummon (Rec''XFreeze p focusV r) focusFrozen { | r } Effect where
-  rowSummon param = xFreezeImpl @focusV $ rec'get @p param
+  RowHandler (Rec''XFreeze p focusV r) { | r } (Effect focusFrozen) where
+  handleRow param = xFreezeImpl @focusV $ rec'get @p param
 
 instance
   ( Def'FreezeM v Effect frozen
@@ -292,10 +291,10 @@ instance
   XFreeze (EffReader v) frozen where
   xFreezeImpl = freezeMImpl <<< unwrap
 else instance
-  ( RowSummoner (RowSummonMap v Rec''XFreeze) { | frozen } { | v } Effect
+  ( RowMRecordMap Rec''XFreeze vRow vRowList { | vRow } Effect resRow resRowList
   ) =>
-  XFreeze (Record v) (Record frozen) where
-  xFreezeImpl = rowSummoner @(RowSummonMap v Rec''XFreeze)
+  XFreeze (Record vRow) (Record resRow) where
+  xFreezeImpl = rowRec @Rec''XFreeze @vRow
 else instance
   XFreeze v v where
   xFreezeImpl = pure

@@ -29,6 +29,7 @@ module Z.Z.It
   , it'minimumWith
   , it'preface
   , it'process
+  , it'process_
   , it'range
   , it'reduce
   , it'slice
@@ -55,7 +56,7 @@ import Prelude
 
 import Control.Monad.Rec.Class (class MonadRec, Step(..), tailRecM)
 import Data.Array as Arr
-import Data.Either (Either(..))
+import Data.Either (Either(..), note)
 import Data.Identity (Identity(..))
 import Data.List as L
 import Data.Maybe (Maybe(..))
@@ -203,6 +204,17 @@ it'process
 it'process onEl onDone init it = do
   rawIt'process onEl onDone init
     (unsafePerformEffect $ rawIt'start $ iter it)
+
+it'process_
+  :: forall it m el res
+   . MonadRec m
+  => Iterable it el
+  => (el -> m (Maybe res))
+  -> (m res)
+  -> it
+  -> m res
+it'process_ onEl onDone =
+  it'process (\_ el -> note unit <$> onEl el) (const onDone) unit
 
 it'forM_
   :: forall it m el

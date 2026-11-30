@@ -80,8 +80,8 @@ var'unwrap
    . IsSymbol l
   => Cons l a v' v
   => Variant v
-  -> Proxy l
-var'unwrap _ = Proxy @l
+  -> String /\ JsAny
+var'unwrap _ = reflectSymbol (Proxy @l) /\ jsAny 123
 
 type MyVar = Variant (a :: Maybe Int, bc :: Array String)
 
@@ -290,3 +290,7 @@ main = do
   traceM $ defDefault @String
   traceM $ defDefault @Unit
   traceM $ defDefault @(Maybe Number /\ String)
+  traceM $ var'kv $ mkMyVar
+  traceM $ defDefault @{ a :: String, b :: Array Int }
+  traceM $ defDefault @{ d :: Maybe Boolean }
+  traceM $ defDefault @{ a :: String, b :: Array Int }
