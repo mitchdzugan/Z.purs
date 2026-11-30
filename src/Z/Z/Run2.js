@@ -1,0 +1,81 @@
+export const js_ctx_provideInitial = (f) => () =>
+  f({ x: {}, h: {}, s: { c: 0 } });
+
+export const js_ctx_provideInitialFrom = (ctx) => (f) => () => f(ctx);
+
+export const js_ctx_at = (focusCtx) => (ctx) => focusCtx(ctx.x);
+
+export const js_ctx_clone = (cloners) => (ctx) => {
+  let maxC = 0;
+  let maxK = null;
+  const resX = {};
+  const resH = {};
+  const ctxX = ctx.x;
+  const ctxH = ctx.h;
+  for (const k in cloners) {
+    const v = ctxX[k];
+    const { c } = ctxH[k];
+    if (c > maxC) {
+      maxC = c;
+      maxK = k;
+    }
+    resX[k] = cloners[k](v)();
+    resH[k] = { c };
+  }
+  return {
+    h: resH,
+    s: { c: maxC, k: maxK },
+    x: resX,
+  };
+};
+
+export const js_ctx_initReaderAt = (ctx) => (k) => (v) => (m) => {
+  const cs = ctx.s;
+  const c = cs.c + 1;
+  const cv = ctx.x[k];
+  const ch = ctx.h[k];
+  ctx.h[k] = { c, v: cv, w: ch };
+  ctx.x[k] = v;
+  ctx.s = { c, k, w: cs };
+  return m;
+};
+
+export const js_ctx_completeReaderAt = (ctx) => (k) => (pureRes) => {
+  ctx.s = ctx.s.w;
+  ctx.x[k] = ctx.h[k].v;
+  ctx.h[k] = ctx.h[k].w;
+  if (!ctx.h[k]) {
+    delete ctx.x[k];
+    delete ctx.h[k];
+  }
+  return pureRes;
+};
+
+export const js_ctx_mkExceptAt = (ctx) => {
+  const localC = ctx.s.c + 1;
+  const LocalErrorClass = class LocalError extends Error {
+    constructor(e) {
+      super("");
+      this.e = e;
+    }
+  };
+  const thrower = (e) => {
+    throw new LocalErrorClass(e);
+  };
+  const completer = (e) => {
+    if (e instanceof LocalErrorClass) {
+      while (ctx.s.c > localC) {
+        ctx.x[ctx.s.k] = ctx.h[ctx.s.k].v;
+        ctx.h[ctx.s.k] = ctx.h[ctx.s.k].w;
+        ctx.s = ctx.s.w;
+      }
+      return e.e;
+    }
+    throw e;
+  };
+  return { thrower, completer };
+};
+
+export const js_ctx_unwrapErrorAt = (k) => (ctx) => ctx.x[k].completer;
+
+export const js_ctx_throwAt = (k) => (e) => (ctx) => ctx.x[k].thrower(e);

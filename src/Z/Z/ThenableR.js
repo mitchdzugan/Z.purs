@@ -26,24 +26,8 @@ export const js_thenableR_apply = (fThnblR) => (vThnblR) => (r) =>
 
 export const js_thenableR_pure = (v) => () => Thenable(v);
 
-export const js_thenableR_ask = (r) => Thenable(r);
-
 export const js_thenableR_bind = (vThnblR) => (fvThnblR) => (r) =>
   _th(vThnblR(r))((v) => fvThnblR(v)(r));
-
-const tailRecM_async = async (s0P, ref, useS, nThR, getA, r) => {
-  let isInitial = true;
-  while (ref.length == 0) {
-    if (isInitial) {
-      useS(await s0P)();
-    } else {
-      const thnbl = nThR(getA())(r);
-      useS(thnbl instanceof Promise ? await thnbl : thnbl.v)();
-    }
-    isInitial = false;
-  }
-  return ref[0];
-};
 
 export const js_thenableR_tailRecM = (useStep) => (nThR) => (a1) => (r) => {
   let a = a1;
@@ -59,6 +43,22 @@ export const js_thenableR_tailRecM = (useStep) => (nThR) => (a1) => (r) => {
   }
   return Thenable(ref[0]);
 };
+
+const tailRecM_async = async (s0P, ref, useS, nThR, getA, r) => {
+  let isInitial = true;
+  while (ref.length == 0) {
+    if (isInitial) {
+      useS(await s0P)();
+    } else {
+      const thnbl = nThR(getA())(r);
+      useS(thnbl instanceof Promise ? await thnbl : thnbl.v)();
+    }
+    isInitial = false;
+  }
+  return ref[0];
+};
+
+export const js_thenableR_ask = (r) => Thenable(r);
 
 export const js_thenableR_sync = (r) => (thnblR) => thnblR(r).v;
 
@@ -97,3 +97,48 @@ export const js_thenableR_try = (Left) => (Right) => (thR) => (r) => {
     return Thenable(toL(caught));
   }
 };
+
+export const js_S_thenableR_map = (f) => (thR) => (r) => f(thR(r));
+
+export const js_S_thenableR_apply = (fThnblR) => (vThnblR) => (r) =>
+  fThnblR(r)(vThnblR(r));
+
+export const js_S_thenableR_pure = (v) => () => v;
+
+export const js_S_thenableR_bind = (vThnblR) => (fvThnblR) => (r) =>
+  fvThnblR(vThnblR(r))(r);
+
+export const js_S_thenableR_tailRecM = (useStep) => (nThR) => (a1) => (r) => {
+  let a = a1;
+  let ref = [];
+  const useL = (ax) => () => (a = ax);
+  const useD = (res) => () => (ref[0] = res);
+  while (ref.length == 0) {
+    useStep(useL)(useD)(nThR(a)(r))();
+  }
+  return Thenable(ref[0]);
+};
+
+export const js_A_thenableR_map = (f) => (thR) => (r) => thR(r).then(f);
+
+export const js_A_thenableR_apply = (fThnblR) => (vThnblR) => (r) =>
+  fThnblR(r).then((f) => vThnblR(r).then(f));
+
+export const js_A_thenableR_pure = (v) => () => Promise.resolve(v);
+
+export const js_A_thenableR_bind = (vThnblR) => (fvThnblR) => (r) =>
+  vThnblR(r).then((v) => fvThnblR(v)(r));
+
+export const js_A_thenableR_tailRecM =
+  (useStep) => (nThR) => (a1) => async (r) => {
+    let a = a1;
+    let ref = [];
+    const useL = (ax) => () => (a = ax);
+    const useD = (res) => () => (ref[0] = res);
+    while (ref.length == 0) {
+      useStep(useL)(useD)(await nThR(a)(r))();
+    }
+    return Thenable(ref[0]);
+  };
+
+export const js_S_thenableR_toA = (thR) => async (r) => thR(r);

@@ -3,6 +3,8 @@ module Z.Z.ThenableR
   , Tag'Async
   , Tag'Sync
   , ThenableR
+  , ThenableRAsync
+  , ThenableRSync
   , async'fromEff
   , async'fromEffPromise
   , async'run
@@ -33,6 +35,10 @@ foreign import data Tag'Async :: Type
 
 foreign import data Tag'Sync :: Type
 
+type ThenableRSync = ThenableR Tag'Sync
+
+type ThenableRAsync = ThenableR Tag'Async
+
 -------------------------------
 
 instance Functor (ThenableR rt r) where
@@ -51,6 +57,45 @@ instance Monad (ThenableR rt r)
 
 instance MonadRec (ThenableR rt r) where
   tailRecM = js_thenableR_tailRecM useStep
+
+{-
+
+instance Functor (ThenableR Tag'Async r) where
+  map = js_A_thenableR_map
+
+instance Functor (ThenableR Tag'Sync r) where
+  map = js_S_thenableR_map
+
+instance Apply (ThenableR Tag'Async r) where
+  apply = js_A_thenableR_apply
+
+instance Apply (ThenableR Tag'Sync r) where
+  apply = js_S_thenableR_apply
+
+instance Applicative (ThenableR Tag'Async r) where
+  pure = js_A_thenableR_pure
+
+instance Applicative (ThenableR Tag'Sync r) where
+  pure = js_S_thenableR_pure
+
+instance Bind (ThenableR Tag'Async r) where
+  bind = js_A_thenableR_bind
+
+instance Bind (ThenableR Tag'Sync r) where
+  bind = js_S_thenableR_bind
+
+instance
+  ( Applicative (ThenableR rt r)
+  , Bind (ThenableR rt r)
+  ) =>
+  Monad (ThenableR rt r)
+
+instance MonadRec (ThenableR Tag'Async r) where
+  tailRecM = js_A_thenableR_tailRecM useStep
+
+instance MonadRec (ThenableR Tag'Sync r) where
+  tailRecM = js_S_thenableR_tailRecM useStep
+-}
 
 -------------------------------
 
@@ -171,3 +216,59 @@ foreign import js_thenableR_try
   -> (a -> Either JsError a)
   -> ThenableR rt r a
   -> ThenableR rt r (Either JsError a)
+
+-------------------------------
+
+foreign import js_S_thenableR_map
+  :: forall rt r a b. (a -> b) -> (ThenableR rt r a) -> ThenableR rt r b
+
+foreign import js_S_thenableR_apply
+  :: forall rt r a b
+   . ThenableR rt r (a -> b)
+  -> (ThenableR rt r a)
+  -> ThenableR rt r b
+
+foreign import js_S_thenableR_pure :: forall rt r a. a -> ThenableR rt r a
+
+foreign import js_S_thenableR_ask :: forall rt r. ThenableR rt r r
+
+foreign import js_S_thenableR_bind
+  :: forall rt r a b
+   . ThenableR rt r a
+  -> (a -> ThenableR rt r b)
+  -> ThenableR rt r b
+
+foreign import js_S_thenableR_tailRecM
+  :: forall rt r a b
+   . T'useStep a b
+  -> (a -> ThenableR rt r (Step a b))
+  -> a
+  -> ThenableR rt r b
+
+-------------------------------
+
+foreign import js_A_thenableR_map
+  :: forall r a b. (a -> b) -> (ThenableRAsync r a) -> ThenableRAsync r b
+
+foreign import js_A_thenableR_apply
+  :: forall r a b
+   . ThenableRAsync r (a -> b)
+  -> (ThenableRAsync r a)
+  -> ThenableRAsync r b
+
+foreign import js_A_thenableR_pure :: forall r a. a -> ThenableRAsync r a
+
+foreign import js_A_thenableR_ask :: forall r. ThenableRAsync r r
+
+foreign import js_A_thenableR_bind
+  :: forall r a b
+   . ThenableRAsync r a
+  -> (a -> ThenableRAsync r b)
+  -> ThenableRAsync r b
+
+foreign import js_A_thenableR_tailRecM
+  :: forall r a b
+   . T'useStep a b
+  -> (a -> ThenableRAsync r (Step a b))
+  -> a
+  -> ThenableRAsync r b
