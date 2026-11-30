@@ -291,7 +291,6 @@ main = do
   traceM $ defDefault @String
   traceM $ defDefault @Unit
   traceM $ defDefault @(Maybe Number /\ String)
-  traceM $ var'kv $ mkMyVar
   traceM $ defDefault @{ a :: String, b :: Array Int }
   traceM $ defDefault @{ d :: Maybe Boolean }
   traceM $ defDefault @{ a :: String, b :: Array Int }

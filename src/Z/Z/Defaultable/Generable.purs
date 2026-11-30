@@ -27,7 +27,7 @@ import Data.Tuple.Nested (type (/\), (/\))
 import Type.Proxy (Proxy(..))
 import Z.Z.Row
   ( class RowHandler
-  , class RowMRecordMk
+  , class RowMRecordMk_
   , rowRec
   )
 
@@ -130,7 +130,7 @@ instance
   handleRow _ = Identity (mkGenerable @focus @GDefault)
 
 instance
-  ( RowMRecordMk Rec''GDefault row rowList Unit Identity
+  ( RowMRecordMk_ Rec''GDefault row rowList Unit Identity
   ) =>
   Generable (Record row) GDefault (Record row) where
   mkGenerable = unwrap $ rowRec @Rec''GDefault @row unit

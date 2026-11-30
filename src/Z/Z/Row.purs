@@ -2,6 +2,8 @@ module Z.Z.Row
   ( RecordPartial
   , RowInjM2
   , RowKVM
+  , RowMatchFn
+  , RowOn
   , class RowFirst
   , class RowGenericM
   , class RowHandler
@@ -13,9 +15,12 @@ module Z.Z.Row
   , class RowMRecordMap
   , class RowMRecordMapTo
   , class RowMRecordMk
+  , class RowMRecordMk_
+  , class RowOnImpl
   , class RowSummonerIt
   , handleRow
   , rowFirst
+  , rowOn
   , rowRec
   , rowSummonerIt
   ) where
@@ -23,12 +28,14 @@ module Z.Z.Row
 import Prelude
 
 import Control.Monad.Rec.Class (class MonadRec)
+import Data.Identity (Identity(..))
 import Data.Maybe (Maybe(..))
+import Data.Newtype (unwrap)
 import Data.Symbol (class IsSymbol, reflectSymbol)
 import Data.Tuple.Nested (type (/\), (/\))
-import Data.Variant (Variant, inj)
+import Data.Variant (class VariantMatchCases, Variant, inj, match)
 import Effect (Effect)
-import Prim.Row (class Cons)
+import Prim.Row (class Cons, class Union)
 import Prim.RowList as RL
 import Type.Proxy (Proxy(..))
 import Unsafe.Coerce (unsafeCoerce)
@@ -40,6 +47,18 @@ import Z.Z.It (Iterator, forM_, it'empty, it'preface, it'process_)
 class RowHandler :: forall k1. k1 -> Type -> Type -> Constraint
 class RowHandler tag param res | tag -> param res where
   handleRow :: param -> res
+
+------------------------------------------------------------------------------
+
+foreign import data RowMatchFn
+  :: forall k1. k1 -> Symbol -> Type -> Row Type -> Type
+
+instance
+  ( RowHandler (tag p pv pRow) pv res
+  , IsSymbol p
+  ) =>
+  RowHandler (RowMatchFn tag p pv pRow) Unit (Identity (pv -> res)) where
+  handleRow _ = Identity (handleRow @(tag p pv pRow))
 
 ------------------------------------------------------------------------------
 
@@ -266,6 +285,31 @@ rowRec param = do
 -------------------------------------------------------
 
 class RowMRecordMk
+  :: forall k1 k2 k3
+   . k1
+  -> Row k2
+  -> RL.RowList k2
+  -> Type
+  -> (Type -> Type)
+  -> Row k3
+  -> RL.RowList k3
+  -> Constraint
+class
+  ( RowItMRowRes tag pRow pRowList vRow vRowList
+  , RowGenericM tag pRow pRowList param m
+  ) <=
+  RowMRecordMk tag pRow pRowList param m vRow vRowList
+  | tag pRow -> pRowList param m
+
+instance
+  ( RowItMRowRes tag pRow pRowList vRow vRowList
+  , RowGenericM tag pRow pRowList param m
+  ) =>
+  RowMRecordMk tag pRow pRowList param m vRow vRowList
+
+-------------------------------------------------------
+
+class RowMRecordMk_
   :: forall k1 k2
    . k1
   -> Row k2
@@ -274,17 +318,15 @@ class RowMRecordMk
   -> (Type -> Type)
   -> Constraint
 class
-  ( RowItMRowRes tag pRow pRowList pRow pRowList
-  , RowGenericM tag pRow pRowList param m
+  ( RowMRecordMk tag pRow pRowList param m pRow pRowList
   ) <=
-  RowMRecordMk tag pRow pRowList param m
+  RowMRecordMk_ tag pRow pRowList param m
   | tag pRow -> pRowList param m
 
 instance
-  ( RowItMRowRes tag pRow pRowList pRow pRowList
-  , RowGenericM tag pRow pRowList param m
+  ( RowMRecordMk tag pRow pRowList param m pRow pRowList
   ) =>
-  RowMRecordMk tag pRow pRowList param m
+  RowMRecordMk_ tag pRow pRowList param m
 
 -----------------------
 
@@ -337,6 +379,53 @@ instance
   , RowGenericM tag pRow pRowList (rowWrap paramRow) m
   ) =>
   RowMRecordMapTo tag pRow pRowList rowWrap paramRow paramRowList m
+
+-----------------------
+
+type RowOn :: forall k. k -> Row Type -> Type -> Type -> Type
+type RowOn tag paramRow res tRest =
+  forall cr pr' prl crl. RowOnImpl tag paramRow res cr pr' prl crl => tRest
+
+class RowOnImpl
+  :: forall k1
+   . k1
+  -> Row Type
+  -> Type
+  -> Row Type
+  -> Row Type
+  -> RL.RowList Type
+  -> RL.RowList Type
+  -> Constraint
+class
+  ( RL.RowToList casesRow casesRowList
+  , VariantMatchCases casesRowList paramRow' res
+  , Union paramRow' () paramRow
+  , RowMRecordMk (RowMatchFn tag)
+      paramRow
+      paramRowList
+      Unit
+      Identity
+      casesRow
+      casesRowList
+  ) <=
+  RowOnImpl tag paramRow res casesRow paramRow' paramRowList casesRowList
+  | tag paramRow res -> casesRow paramRow' paramRowList casesRowList where
+  rowOn :: Variant paramRow -> res
+
+instance
+  ( RL.RowToList casesRow casesRowList
+  , VariantMatchCases casesRowList paramRow' res
+  , Union paramRow' () paramRow
+  , RowMRecordMk (RowMatchFn tag)
+      paramRow
+      paramRowList
+      Unit
+      Identity
+      casesRow
+      casesRowList
+  ) =>
+  RowOnImpl tag paramRow res casesRow paramRow' paramRowList casesRowList where
+  rowOn = match (unwrap $ rowRec @(RowMatchFn tag) @paramRow unit)
 
 -----------------------
 

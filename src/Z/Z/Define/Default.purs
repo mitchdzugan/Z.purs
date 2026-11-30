@@ -21,7 +21,7 @@ import Z.Z.Define.Core (class Define)
 import Z.Z.It (Iterator, iter)
 import Z.Z.Row
   ( class RowHandler
-  , class RowMRecordMk
+  , class RowMRecordMk_
   , rowRec
   )
 
@@ -116,7 +116,7 @@ instance
   handleRow _ = Identity (defDefault @focus)
 
 instance
-  ( RowMRecordMk Rec''Default vRow vRowList Unit Identity
+  ( RowMRecordMk_ Rec''Default vRow vRowList Unit Identity
   ) =>
   Def'Default (Record vRow) where
   defDefault = unwrap $ rowRec @Rec''Default @vRow unit

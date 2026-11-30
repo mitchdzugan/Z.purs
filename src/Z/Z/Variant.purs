@@ -1,26 +1,18 @@
 module Z.Z.Variant
-  ( Var''Any
-  , Var''Encode
+  ( Var''Encode
   , Var''Key
   , Var''Shown
   , class IsVariant
-  , class Variant'On
-  , class Variant'handle
-  , class Variant'handle'rows
   , fromVariant
   , toVariant
   , var'case_
   , var'default
   , var'encode
-  , var'kv
   , var'inj
   , var'key
   , var'match
   , var'on
   , var'show
-  , variant'handle
-  , variant'handle'rows
-  , variant'on
   ) where
 
 import Prelude
@@ -29,13 +21,17 @@ import Data.Argonaut.Core (Json)
 import Data.Argonaut.Encode (class EncodeJson, encodeJson)
 import Data.Newtype (class Newtype, unwrap, wrap)
 import Data.Symbol (class IsSymbol, reflectSymbol)
-import Data.Tuple.Nested (type (/\), (/\))
-import Data.Variant (class VariantMatchCases, Variant, case_, inj, match, on)
+import Data.Variant (class VariantMatchCases, Variant, inj, match)
 import Data.Variant as Var
-import Prim.Row (class Cons, class Union)
+import Prim.Row (class Union)
 import Prim.RowList as RL
 import Type.Proxy (Proxy(..))
-import Z.Z.Core (JsAny, jsAny)
+import Z.Z.Core (class ConsSymbol)
+import Z.Z.Row (class RowHandler, RowOn, rowOn)
+
+foreign import data Var''Shown :: Symbol -> Type -> Row Type -> Type
+foreign import data Var''Encode :: Symbol -> Type -> Row Type -> Type
+foreign import data Var''Key :: Symbol -> Type -> Row Type -> Type
 
 class IsVariant t v | t -> v where
   toVariant :: t -> Variant v
@@ -48,8 +44,7 @@ else instance (Newtype t (Variant v)) => IsVariant t v where
   toVariant = unwrap
   fromVariant = wrap
 
-var'inj
-  :: forall t v' v @l a. IsSymbol l => Cons l a v' v => IsVariant t v => a -> t
+var'inj :: forall t v' v @l a. ConsSymbol l a v' v => IsVariant t v => a -> t
 var'inj = fromVariant @t <<< inj (Proxy @l)
 
 var'match
@@ -58,9 +53,7 @@ var'match
   => VariantMatchCases rl r1 b
   => Union r1 () r2
   => IsVariant t r2
-  => Record r
-  -> t
-  -> b
+  => (Record r -> t -> b)
 var'match r = match r <<< toVariant @t
 
 var'default :: forall a r t. IsVariant t r => a -> t -> a
@@ -71,99 +64,36 @@ var'case_ = Var.case_ <<< toVariant @t
 
 var'on
   :: forall @sym t a b r1 r2
-   . Cons sym a r1 r2
-  => IsSymbol sym
+   . ConsSymbol sym a r1 r2
   => IsVariant t r2
-  => (a -> b)
-  -> (Variant r1 -> b)
-  -> t
-  -> b
+  => ((a -> b) -> (Variant r1 -> b) -> t -> b)
 var'on f rest = Var.on (Proxy @sym) f rest <<< toVariant @t
 
-class Variant'On :: forall k. k -> Type -> Type -> Constraint
-class Variant'On tag arg res | tag arg -> res where
-  variant'on :: forall p. IsSymbol p => Proxy p -> arg -> res
+instance IsSymbol p => RowHandler (Var''Key p v row) v String where
+  handleRow _ = reflectSymbol (Proxy @p)
 
-foreign import data Var''Key :: Type
-
-instance Variant'On Var''Key arg String where
-  variant'on proxy _ = reflectSymbol proxy
-
-foreign import data Var''Any :: Type
-
-instance Variant'On Var''Any arg JsAny where
-  variant'on _ = jsAny
-
-foreign import data Var''Shown :: Type
-
-instance (Show arg) => Variant'On Var''Shown arg String where
-  variant'on _ = show
-
-foreign import data Var''Encode :: Type
-
-instance (EncodeJson arg) => Variant'On Var''Encode arg Json where
-  variant'on proxy v = encodeJson { at: reflectSymbol proxy, inj: v }
-
-class Variant'handle :: forall k. k -> Type -> Type -> Constraint
-class Variant'handle tag v res where
-  variant'handle :: v -> res
-
-class Variant'handle'rows
-  :: forall k1 k2. k1 -> k2 -> Row Type -> Type -> Constraint
-class Variant'handle'rows tag rowList row res | tag rowList -> row res where
-  variant'handle'rows :: Proxy rowList -> Variant row -> res
-
-instance Variant'handle'rows tag RL.Nil () a where
-  variant'handle'rows _ = case_
+instance Show v => RowHandler (Var''Shown p v row) v String where
+  handleRow = show
 
 instance
-  ( IsSymbol key
-  , Variant'On tag focus a
-  , Cons key focus rowTail row
-  , Variant'handle'rows tag rowListTail rowTail a
+  ( IsSymbol p
+  , EncodeJson v
   ) =>
-  Variant'handle'rows tag (RL.Cons key focus rowListTail) row a where
-  variant'handle'rows _ = on (Proxy @key) (variant'on @tag $ Proxy @key)
-    (variant'handle'rows @tag $ Proxy @rowListTail)
+  RowHandler (Var''Encode p v row) v Json where
+  handleRow v = encodeJson { at: reflectSymbol (Proxy @p), inj: v }
 
-instance
-  ( RL.RowToList row rowList
-  , Variant'handle'rows tag rowList row res
-  ) =>
-  Variant'handle tag (Variant row) res where
-  variant'handle = variant'handle'rows @tag $ Proxy @rowList
-else instance
-  ( RL.RowToList row rowList
-  , Variant'handle'rows tag rowList row res
-  , Newtype nt (Variant row)
-  ) =>
-  Variant'handle tag nt res where
-  variant'handle = variant'handle'rows @tag (Proxy @rowList) <<< unwrap
+type T'RowOn :: forall k. k -> Type -> Row Type -> Type -> Type
+type T'RowOn tag v r res = IsVariant v r => RowOn tag r res (v -> res)
 
-var'encode :: forall @from. Variant'handle Var''Encode from Json => from -> Json
-var'encode = variant'handle @Var''Encode
+var'encode :: forall @from fromRow. T'RowOn Var''Encode from fromRow Json
+var'encode v = rowOn @Var''Encode (toVariant v)
 
-var'key :: forall @from. Variant'handle Var''Key from String => from -> String
-var'key = variant'handle @Var''Key
+var'key :: forall @from fromRow. T'RowOn Var''Key from fromRow String
+var'key v = rowOn @Var''Key (toVariant v)
 
 var'show
-  :: forall @from
-   . Variant'handle Var''Key from String
-  => Variant'handle Var''Shown from String
-  => from
-  -> String
-var'show v = "Var@" <> vAt <> "[= " <> vInj <> " =]"
-  where
-  vAt = variant'handle @Var''Key v
-  vInj = variant'handle @Var''Shown v
-
-var'kv
-  :: forall @from
-   . Variant'handle Var''Key from String
-  => Variant'handle Var''Any from JsAny
-  => from
-  -> (String /\ JsAny)
-var'kv v = vAt /\ vInj
-  where
-  vAt = variant'handle @Var''Key v
-  vInj = variant'handle @Var''Any v
+  :: forall @v r
+   . IsVariant v r
+  => RowOn Var''Shown r String (RowOn Var''Key r String (v -> String))
+var'show v = "Var@" <> rowOn @Var''Key @r (toVariant v) <> "[= "
+  <> (rowOn @Var''Shown @r (toVariant v) <> " =]")

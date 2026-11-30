@@ -74,7 +74,7 @@ import Z.Z.Passable (pass)
 import Z.Z.Row
   ( class RowFirst
   , class RowHandler
-  , class RowMRecordMk
+  , class RowMRecordMk_
   , rowFirst
   , rowRec
   )
@@ -272,7 +272,7 @@ instance XDecodeJson el => XDecodeJson (List el) where
   xDecodeJson = decodeViaArray (list'collect) "List"
 
 instance
-  ( RowMRecordMk Rec''XDecode r rl (Object Json) RunDecode_
+  ( RowMRecordMk_ Rec''XDecode r rl (Object Json) RunDecode_
   ) =>
   XDecodeJson (Record r) where
   xDecodeJson json = do
