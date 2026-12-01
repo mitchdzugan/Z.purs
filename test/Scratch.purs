@@ -8,7 +8,7 @@ import Z.Z.AsyncIt (asyncIt'mk, asyncIt'sink)
 import Z.Z.Debug (traceMJsStr)
 import Z.Z.Define.Default (defDefault)
 import Z.Z.Define.Instance (addAt, headEntriesAt, insert, lookup, valsAt)
-import Z.Z.Define.X
+import Z.Z.Define.X.Index
   ( class XMk
   , xAdd
   , xAddAt
@@ -38,8 +38,6 @@ import Z.Z.It (it'forM, it'forM_, it'maximum, it'minimum, it'range)
 import Z.Z.Run2
   ( Future
   , RunS
-  , ctxE'failAt
-  , ctxE'okAt
   , ctxE'runAt
   , ctxR'askAt
   , ctxR'runAt
@@ -90,6 +88,9 @@ mkMyVar :: MyVar
 mkMyVar = var'inj @"a" (Just 123)
 
 newtype WrInt = WrInt Int
+
+traceThing :: forall m. Monad m => { a :: Int, b :: String } -> m Unit
+traceThing = traceM
 
 testRun
   :: forall x
@@ -294,3 +295,4 @@ main = do
   traceM $ defDefault @{ a :: String, b :: Array Int }
   traceM $ defDefault @{ d :: Maybe Boolean }
   traceM $ defDefault @{ a :: String, b :: Array Int }
+  traceThing $ { a: 1, b: "sdf" }

@@ -15,24 +15,31 @@ module Z.Z.Barlow
 import Data.Lens (Forget, Optic) as Lens
 import Data.Maybe.First (First) as MaybeFirst
 import Data.Profunctor.Strong (class Strong) as Strong
+import Data.Symbol (class IsSymbol)
 import Data.Symbol (class IsSymbol) as Symbol
 import Type.Proxy (Proxy(..)) as Proxy
 import Z.EXTERNAL.BARLOW.Barlow (class Barlow, barlow) as Barlow
 import Z.EXTERNAL.BARLOW.Barlow.Construction (class ConstructBarlow) as BarlowCons
+import Z.EXTERNAL.BARLOW.Barlow.Parser (class ParseSymbol)
 import Z.EXTERNAL.BARLOW.Barlow.Parser (class ParseSymbol) as BarlowParse
 
 class
-  BarlowCons.ConstructBarlow p (Lens.Forget a) s t a b <=
-  ConstructBarlow'Get p s t a b
+  ( BarlowCons.ConstructBarlow plns (Lens.Forget a) s t a b
+  , IsSymbol p
+  , ParseSymbol p plns
+  ) <=
+  ConstructBarlow'Get p plns s t a b
 
 instance
-  ( BarlowCons.ConstructBarlow p (Lens.Forget a) s t a b
+  ( BarlowCons.ConstructBarlow plns (Lens.Forget a) s t a b
+  , IsSymbol p
+  , ParseSymbol p plns
   ) =>
-  ConstructBarlow'Get p s t a b
+  ConstructBarlow'Get p plns s t a b
 
-class ConstructBarlow'Get p s s a a <= ConstructBarlow'Get' p s a
+class ConstructBarlow'Get p plns s s a a <= ConstructBarlow'Get' p plns s a
 
-instance (ConstructBarlow'Get p s s a a) => ConstructBarlow'Get' p s a
+instance (ConstructBarlow'Get p plns s s a a) => ConstructBarlow'Get' p plns s a
 
 class
   ( BarlowParse.ParseSymbol sym lenses

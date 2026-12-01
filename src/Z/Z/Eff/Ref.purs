@@ -11,7 +11,7 @@ import Prelude
 
 import Effect (Effect)
 import Z.Z.Define.Instance (class Def'RWMethod)
-import Z.Z.Define.X
+import Z.Z.Define.X.Index
   ( class Def'FreezeM
   , class Def'MkM
   , class RWTag'CanWrite

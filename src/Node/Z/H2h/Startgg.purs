@@ -12,15 +12,11 @@ import Z.H2h.Module as H2h
 
 mapOfJsonElsWithFieldsTypeAnd
   :: forall @t ttype tLns ttypeLns tr' ttyper' r
-   . IsSymbol t
-  => IsSymbol ttype
-  => TypeEquals ttype "type"
-  => Cons ttype String ttyper' r
-  => Cons t (Maybe String) tr' r
-  => ParseSymbol t tLns
-  => ConstructBarlow'Get' tLns { | r } (Maybe String)
-  => ParseSymbol ttype ttypeLns
-  => ConstructBarlow'Get' ttypeLns { | r } String
+   . TypeEquals ttype "type"
+  => ConsSymbol ttype String ttyper' r
+  => ConsSymbol t (Maybe String) tr' r
+  => ConstructBarlow'Get' t tLns { | r } (Maybe String)
+  => ConstructBarlow'Get' ttype ttypeLns { | r } String
   => Array { | r }
   -> HashMap String String
 mapOfJsonElsWithFieldsTypeAnd els =

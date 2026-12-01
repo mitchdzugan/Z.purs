@@ -14,6 +14,7 @@ module Z.Z.Define.Instance
   , DefL'Property
   , DefL'PushAt
   , DefL'SizeAt
+  , DefL'Throw
   , DefM'AddAt
   , DefM'ClearAt
   , DefM'ConsAt
@@ -27,6 +28,7 @@ module Z.Z.Define.Instance
   , DefM'Lookup
   , DefM'PushAt
   , DefM'SizeAt
+  , DefM'Throw
   , T'Method
   , T'Property
   , add
@@ -69,6 +71,7 @@ module Z.Z.Define.Instance
   , replace
   , size
   , sizeAt
+  , throw
   , valsAt
   ) where
 
@@ -411,3 +414,12 @@ headSizeAt = instCallImpl @DefL'HeadSizeAt
 
 headSize :: forall v. Def'Method DefL'HeadSizeAt v IdentP'Hole Int => v -> Int
 headSize = headSizeAt _0
+
+-----------------------------------------
+
+foreign import data DefL'Throw :: Type
+
+type DefM'Throw = DefL'Method DefL'Throw
+
+throw :: forall v e a. Def'Method DefL'Throw v e a => (e -> v -> a)
+throw = instCallImpl @DefL'Throw

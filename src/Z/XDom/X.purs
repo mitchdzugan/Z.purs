@@ -17,7 +17,7 @@ import Unsafe.Coerce (unsafeCoerce)
 import Z.XDom.Preact (ElProps)
 import Z.Z.Define.Default (defDefault)
 import Z.Z.Define.Instance (size)
-import Z.Z.Define.X
+import Z.Z.Define.X.Index
   ( class XFreeze
   , XFrozen
   , XX

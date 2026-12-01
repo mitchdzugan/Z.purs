@@ -46,7 +46,6 @@ import Type.Proxy (Proxy(..))
 import Unsafe.Coerce (unsafeCoerce)
 import Z.Z.Barlow
   ( class ConstructBarlow
-  , class ConstructBarlow'Get'
   , class ParseSymbol
   , barlow
   )

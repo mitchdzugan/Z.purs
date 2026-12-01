@@ -31,6 +31,7 @@ import Z.Z.Core
   , may'_
   )
 import Z.Z.Defaultable (class Generable, GDefault)
+import Z.Z.Define.Default (class Def'Default)
 import Z.Z.Define.Instance
   ( class Def'Method
   , class Def'Property
@@ -56,7 +57,7 @@ import Z.Z.Define.Instance
   , lookup
   , sizeAt
   )
-import Z.Z.Define.X
+import Z.Z.Define.X.Index
   ( class Def'FreezeM
   , class Def'MkM
   , class RWTag'CanRead
@@ -205,6 +206,9 @@ instance
   ) =>
   Generable (Dict k v) GDefault (Dict k v) where
   mkGenerable = dict'collect []
+
+instance IdentP k => Def'Default (Dict k v) where
+  defDefault = dict'collect []
 
 instance (IdentP k, XDecodeJson (k /\ v)) => XDecodeJson (Dict k v) where
   xDecodeJson json = do

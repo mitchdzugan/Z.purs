@@ -79,3 +79,5 @@ export const js_ctx_mkExceptAt = (ctx) => {
 export const js_ctx_unwrapErrorAt = (k) => (ctx) => ctx.x[k].completer;
 
 export const js_ctx_throwAt = (k) => (e) => (ctx) => ctx.x[k].thrower(e);
+
+export const js_ctx_throw = (e) => (exc) => () => exc.thrower(e);

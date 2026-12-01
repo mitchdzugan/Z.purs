@@ -9,8 +9,8 @@ module Z.Z.Run2
   , RunG
   , RunG1
   , RunJoin
-  , RunS
   , RunRowFn
+  , RunS
   , class RunRt
   , ctx'clone
   , ctx'expand
@@ -19,10 +19,8 @@ module Z.Z.Run2
   , ctxA'lift
   , ctxA'run
   , ctxA'runFrom
-  , ctxE'failAt
-  , ctxE'okAt
   , ctxE'runAt
-  , ctxE'throwAt
+  , ctxExc'throw
   , ctxR'askAt
   , ctxR'askAtB
   , ctxR'askBy
@@ -42,19 +40,16 @@ import Control.Monad.Rec.Class (class MonadRec)
 import Data.Either (Either)
 import Data.Lens (Forget, view)
 import Data.Symbol (class IsSymbol, reflectSymbol)
+import Effect (Effect)
 import Foreign.Object (Object)
 import Prim.Row (class Union)
 import Record as Rec
 import Type.Equality (class TypeEquals)
 import Type.Proxy (Proxy(..))
 import Unsafe.Coerce (unsafeCoerce)
-import Z.Z.Barlow
-  ( class ConstructBarlow
-  , class ConstructBarlow'Get'
-  , class ParseSymbol
-  , barlow
-  )
+import Z.Z.Barlow (class ConstructBarlow, class ParseSymbol, barlow)
 import Z.Z.Core (class ConsSymbol, JsError, eOr'_, mapL, obj'empty, rec'get)
+import Z.Z.Define.Instance (class Def'Method, DefL'Throw)
 import Z.Z.ThenableR2
   ( class ThenableR'RT
   , Tag'Async
@@ -74,6 +69,10 @@ foreign import data Ctx'Extract :: Row Type -> Type
 
 foreign import data Ctx'Except :: Type -> Type
 
+instance
+  Def'Method DefL'Throw (Ctx'Except e) e (Effect a) where
+  instCallImpl = ctxExc'throw
+
 foreign import data Ctx'Async :: Type
 
 type Run' rt x = ThenableR rt (Ctx x)
@@ -81,10 +80,6 @@ type Run' rt x = ThenableR rt (Ctx x)
 type RunS x = Run' Tag'Sync x
 
 type RunA x = Run' Tag'Async x
-
--- type RunG x a thrRt = thrRt (Ctx x) a
-
--- type RunG1 x a = forall thrRt. ThenableR'RT thrRt => thrRt (Ctx x) a
 
 type RunG x a rt = Run' rt x a
 
@@ -175,29 +170,8 @@ ctxE'runAt m = do
     r <- thenableR'ask
     mapL (js_ctx_unwrapErrorAt symK r) <$> thenableR'try m
 
-ctxE'throwAt
-  :: forall @p e rt x' x a
-   . ConsSymbol p (Ctx'Except e) x' x
-  => RunRt rt x
-  => e
-  -> Run' rt x a
-ctxE'throwAt e = thenableR'ask <#> js_ctx_throwAt (reflectSymbol (Proxy @p)) e
-
-ctxE'failAt
-  :: forall @p e rt x' x
-   . ConsSymbol p (Ctx'Except e) x' x
-  => RunRt rt x
-  => e
-  -> Run' rt x Unit
-ctxE'failAt = ctxE'throwAt @p
-
-ctxE'okAt
-  :: forall @p e rt x' x a
-   . ConsSymbol p (Ctx'Except e) x' x
-  => RunRt rt x
-  => Either e a
-  -> Run' rt x a
-ctxE'okAt = eOr'_ (ctxE'throwAt @p) pure
+ctxExc'throw :: forall e a. e -> Ctx'Except e -> Effect a
+ctxExc'throw = js_ctx_throw
 
 ctxS'run :: forall a. RunS () a -> a
 ctxS'run = thenableR'sync unit <<< js_ctx_provideInitial
@@ -242,6 +216,8 @@ foreign import js_ctx_unwrapErrorAt
   :: forall x e. String -> Ctx x -> JsError -> e
 
 foreign import js_ctx_throwAt :: forall e x a. String -> e -> Ctx x -> a
+
+foreign import js_ctx_throw :: forall e a. e -> Ctx'Except e -> Effect a
 
 foreign import js_ctx_provideInitial
   :: forall rt a. Run' rt () a -> ThenableR rt Unit a

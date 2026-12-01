@@ -2,15 +2,15 @@ module Z.Z.X.Core2
   --( Def'Sel'Evaluable
   --, Def'Sel'm
   --, Def'Sel'result
-  ( Eff'Reader(..)
+  --, Eff'Reader(..)
   --, R'Tagged
   --, RW'Tag'R
   --, RW'Tag'RW
   --, RW'Tag'W
   --, RW'Tagged
-  , Reader(..)
-  , Run
-  , T'Consable
+  --, Reader(..)
+  ( Run
+  --, T'Consable
   --, T'Evaluable
   --, T'use'_'AsSym
   --, W'Tagged
@@ -26,7 +26,7 @@ module Z.Z.X.Core2
   --, class RW'Tag'CanWrite
   --, class X'Buildable
   --, class X'Buildable'RL
-  , class X'Consable
+  --, class X'Consable
   --, class X'Readable
   --, class X'Readable'rw
   --, class X'Results
@@ -38,7 +38,7 @@ module Z.Z.X.Core2
   --, x'buildable'eval
   --, x'buildable'rl'run
   --, x'buildable'run
-  , x'consable'impl
+  --, x'consable'impl
   --, x'eval
   --, x'eval_
   --, x'evaluable
@@ -57,13 +57,11 @@ module Z.Z.X.Core2
 
 import Z.Z.X.UtilPrelude2
 
-import Prim.RowList as RL
-import Unsafe.Coerce (unsafeCoerce)
-import Z.Z.Core (T'useAsSym, rec'get, rec'insert)
-import Z.Z.Run2 (RunS, ctxR'askAt, ctxR'runAt)
+import Z.Z.Run2 (RunS)
 
 type Run x = RunS x
 
+{-
 newtype Reader r = Reader r
 
 derive instance Newtype (Reader r) _
@@ -81,7 +79,6 @@ type T'Consable p m param res'm =
 class X'Consable m param res'm | m -> param res'm where
   x'consable'impl :: forall p. Proxy p -> T'Consable p m param res'm
 
-{-
 ------------------------------------------------------------------------------
 
 class X'Results m result | m -> result where
