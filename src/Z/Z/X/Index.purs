@@ -14,7 +14,6 @@ module Z.Z.X.Index
   , T'use'r'AsSym
   , T'use's'AsSym
   , T'use'w'AsSym
-  , X
   , X'Base
   , X'E
   , X'Permit
@@ -187,8 +186,6 @@ import Z.Z.X.Readables.Base (LogLevel(..), X'BaseM, x'out'')
 import Z.Z.X.Util (js_timeout)
 
 type X'Base x = (_'x'base :: X'BaseM | x)
-
-type X rt x = Run' rt (X'Base x)
 
 type Xsync x = RunS (X'Base x)
 

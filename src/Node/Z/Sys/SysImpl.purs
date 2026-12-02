@@ -45,7 +45,7 @@ import Z.Prelude
 
 import Z.Sys.Module as Sys
 import Z.Z.Opt as O
-import Z.Z.Run (Future)
+import Z.Z.Run (Future, Run')
 import Z.Z.ThenableR (async'run)
 
 foreign import js_readTextFile
@@ -360,8 +360,8 @@ x'argParse
    . String
   -> O.ParserInfo a
   -> Array String
-  -> (a -> X rt x Unit)
-  -> X rt x Unit
+  -> (a -> Run' rt (X'Base x) Unit)
+  -> Run' rt (X'Base x) Unit
 x'argParse progName opts args fm =
   handleParse $ O.execParserPure O.defaultPrefs opts args
   where

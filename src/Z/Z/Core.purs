@@ -146,9 +146,9 @@ module Z.Z.Core
   , type (#)
   , type ($)
   , type ($->)
-  , type (-><<<->)
+  , type (:&->)
   , type (<<<)
-  , type (<<<->)
+  , type (&->)
   , unsafeRunEffM
   , varF'inj
   , varf'match
@@ -333,11 +333,11 @@ infixr 0 type T'comp as <<<
 type T'compFn :: forall k. (Type -> k) -> Type -> Type -> k
 type T'compFn f pnext x = T'comp f ((->) pnext) x
 
-infixr 0 type T'compFn as <<<->
+infixr 0 type T'compFn as &->
 
 type T'compFn1 p1 pnext x = T'comp ((->) p1) ((->) pnext) x
 
-infixr 0 type T'compFn1 as -><<<->
+infixr 0 type T'compFn1 as :&->
 
 type T'applyFn :: forall k. ((Type -> Type) -> k) -> Type -> k
 type T'applyFn tf tv = tf ((->) tv)
