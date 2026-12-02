@@ -73,7 +73,9 @@ export const js_ctx_mkExceptAt = (ctx) => {
     }
     throw e;
   };
-  return { thrower, completer };
+  const mapper = (f) => (e) =>
+    e instanceof LocalErrorClass ? new LocalErrorClass(f(e.e)) : e;
+  return { thrower, completer, mapper };
 };
 
 export const js_ctx_unwrapErrorAt = (k) => (ctx) => ctx.x[k].completer;
@@ -81,3 +83,15 @@ export const js_ctx_unwrapErrorAt = (k) => (ctx) => ctx.x[k].completer;
 export const js_ctx_throwAt = (k) => (e) => (ctx) => ctx.x[k].thrower(e);
 
 export const js_ctx_throw = (e) => (exc) => () => exc.thrower(e);
+
+export const js_ctx_mapErrorAt = (isA) => (k) => (f) => (thR) => (ctx) => {
+  const mapFn = ctx.x[k].mapper(f);
+  if (isA) {
+    return thR(ctx).catch(mapFn);
+  }
+  try {
+    return thR(ctx);
+  } catch (e) {
+    throw mapFn(e);
+  }
+};

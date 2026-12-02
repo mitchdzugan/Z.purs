@@ -10,6 +10,7 @@ module Z.Z.ThenableR2
   , async'run
   , async'run_
   , class ThenableR'RT
+  , thenableR'RT'isAsync
   , thenableR'ask
   , thenableR'fromSync
   , thenableR'parallel
@@ -84,6 +85,7 @@ instance MonadRec (ThenableR Tag'Sync r) where
 
 class
   ThenableR'RT thenableRRt where
+  thenableR'RT'isAsync :: Boolean
   thenableR'toAsync :: forall x a. thenableRRt x a -> ThenableR Tag'Async x a
   thenableR'fromSync
     :: forall x a
@@ -92,10 +94,12 @@ class
     -> thenableRRt x a
 
 instance ThenableR'RT (ThenableR Tag'Sync) where
+  thenableR'RT'isAsync = false
   thenableR'toAsync = js_S_thenableR_toA
   thenableR'fromSync = identity
 
 instance ThenableR'RT (ThenableR Tag'Async) where
+  thenableR'RT'isAsync = true
   thenableR'toAsync = identity
   thenableR'fromSync = js_S_thenableR_toA
 
@@ -153,7 +157,7 @@ thenableR'parallel
   => MonadRec (thrRt r)
   => Array (thrRt r a)
   -> thrRt r (Array a)
-thenableR'parallel = js_thenableR_parallel (thenableR'fromSync $ pure unit)
+thenableR'parallel = js_thenableR_parallel (thenableR'RT'isAsync @thrRt)
 
 thenableR'try
   :: forall thrRt r a
@@ -161,7 +165,7 @@ thenableR'try
   => MonadRec (thrRt r)
   => thrRt r a
   -> thrRt r (Either JsError a)
-thenableR'try = js_thenableR_try (thenableR'fromSync $ pure unit)
+thenableR'try = js_thenableR_try (thenableR'RT'isAsync @thrRt)
   (Left <<< JsError)
   Right
 
@@ -202,11 +206,11 @@ js_thenableR_fromEffPromise
 js_thenableR_fromEffPromise = unsafeCoerce
 
 foreign import js_thenableR_parallel
-  :: forall thrRt r a. thrRt r Unit -> Array (thrRt r a) -> thrRt r (Array a)
+  :: forall thrRt r a. Boolean -> Array (thrRt r a) -> thrRt r (Array a)
 
 foreign import js_thenableR_try
   :: forall thrRt r a
-   . thrRt r Unit
+   . Boolean
   -> (Error -> Either JsError a)
   -> (a -> Either JsError a)
   -> thrRt r a

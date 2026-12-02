@@ -6,10 +6,8 @@ module Z.Z.Run2
   , Future
   , Run'
   , RunA
-  , RunG
-  , RunG1
-  , RunJoin
-  , RunRowFn
+  , RunFn
+  , RunRowMw
   , RunS
   , class RunRt
   , ctx'clone
@@ -19,6 +17,7 @@ module Z.Z.Run2
   , ctxA'lift
   , ctxA'run
   , ctxA'runFrom
+  , ctxE'mapAt
   , ctxE'runAt
   , ctxExc'throw
   , ctxR'askAt
@@ -27,11 +26,6 @@ module Z.Z.Run2
   , ctxR'runAt
   , ctxS'run
   , ctxS'runFrom
-  , type (*->)
-  , type (@*->)
-  , type (@->)
-  , type (@.->)
-  , type (@^->)
   ) where
 
 import Prelude
@@ -48,13 +42,22 @@ import Type.Equality (class TypeEquals)
 import Type.Proxy (Proxy(..))
 import Unsafe.Coerce (unsafeCoerce)
 import Z.Z.Barlow (class ConstructBarlow, class ParseSymbol, barlow)
-import Z.Z.Core (class ConsSymbol, JsError, eOr'_, mapL, obj'empty, rec'get)
+import Z.Z.Core
+  ( class ConsSymbol
+  , JsError
+  , T'id
+  , eOr'_
+  , mapL
+  , obj'empty
+  , rec'get
+  )
 import Z.Z.Define.Instance (class Def'Method, DefL'Throw)
 import Z.Z.ThenableR2
   ( class ThenableR'RT
   , Tag'Async
   , Tag'Sync
   , ThenableR
+  , thenableR'RT'isAsync
   , thenableR'ask
   , thenableR'fromSync
   , thenableR'sync
@@ -73,34 +76,7 @@ instance
   Def'Method DefL'Throw (Ctx'Except e) e (Effect a) where
   instCallImpl = ctxExc'throw
 
-foreign import data Ctx'Async :: Type
-
-type Run' rt x = ThenableR rt (Ctx x)
-
-type RunS x = Run' Tag'Sync x
-
-type RunA x = Run' Tag'Async x
-
-type RunG x a rt = Run' rt x a
-
-type RunG1 x a = forall rt. RunRt rt x => Run' rt x a
-
-type RunJoin f1 f2 = forall rt x. RunRt rt x => f1 rt -> f2 rt
-
-type Future = ThenableR Tag'Async Unit
-
-infixl 3 type RunG as @->
-infixl 3 type RunG1 as @*->
-infixl 3 type RunS as @.->
-infixl 3 type RunA as @^->
-infixl 2 type RunJoin as *->
-
-type RunRowFn xIn xOut inRes outRes =
-  forall rt
-   . RunRt rt xIn
-  => RunRt rt xOut
-  => Run' rt xIn inRes
-  -> Run' rt xOut outRes
+-----------------------------
 
 class
   ( ThenableR'RT (ThenableR rt)
@@ -114,8 +90,27 @@ instance
   ) =>
   RunRt rt x
 
-ctx'expand
-  :: forall x' @x_ x a. Union x' x_ x => x' @-> a *-> x @-> a
+-----------------------------
+
+foreign import data Ctx'Async :: Type
+
+type Run' rt x = ThenableR rt (Ctx x)
+
+type RunS x = Run' Tag'Sync x
+
+type RunA x = Run' Tag'Async x
+
+type Future = ThenableR Tag'Async Unit
+
+type RunRowMw xIn xOut inRes outRes appRes =
+  forall rt
+   . RunRt rt xIn
+  => RunRt rt xOut
+  => appRes (Run' rt xIn inRes -> Run' rt xOut outRes)
+
+type RunFn x out appRes = forall rt. RunRt rt x => appRes (Run' rt x out)
+
+ctx'expand :: forall x' @x_ x a. Union x' x_ x => RunRowMw x' x a a T'id
 ctx'expand = unsafeCoerce
 
 ctx'expandSync
@@ -170,6 +165,20 @@ ctxE'runAt m = do
     r <- thenableR'ask
     mapL (js_ctx_unwrapErrorAt symK r) <$> thenableR'try m
 
+ctxE'mapAt
+  :: forall @p @e' @e rt x'' x' x a
+   . ConsSymbol p (Ctx'Except e') x'' x'
+  => ConsSymbol p (Ctx'Except e) x' x
+  => RunRt rt x
+  => RunRt rt x'
+  => (e -> e')
+  -> Run' rt x a
+  -> Run' rt x' a
+ctxE'mapAt mapErr m = do
+  let symK = reflectSymbol (Proxy @p)
+  let isAsync = thenableR'RT'isAsync @(ThenableR rt)
+  js_ctx_mapErrorAt isAsync symK mapErr m
+
 ctxExc'throw :: forall e a. e -> Ctx'Except e -> Effect a
 ctxExc'throw = js_ctx_throw
 
@@ -216,6 +225,14 @@ foreign import js_ctx_unwrapErrorAt
   :: forall x e. String -> Ctx x -> JsError -> e
 
 foreign import js_ctx_throwAt :: forall e x a. String -> e -> Ctx x -> a
+
+foreign import js_ctx_mapErrorAt
+  :: forall rt e' e x' x a
+   . Boolean
+  -> String
+  -> (e' -> e)
+  -> Run' rt x' a
+  -> Run' rt x a
 
 foreign import js_ctx_throw :: forall e a. e -> Ctx'Except e -> Effect a
 

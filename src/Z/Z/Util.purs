@@ -1,7 +1,5 @@
 module Z.Z.Util
-  ( Type_Ap
-  , Type_Ap_R
-  , arg2'
+  ( arg2'
   , arg3'
   , arg4'
   , arr'first
@@ -27,8 +25,6 @@ module Z.Z.Util
   , jsonVals
   , may'remove_
   , nth
-  , type (#)
-  , type ($)
   , var'inj_
   ) where
 
@@ -129,15 +125,6 @@ encode
   => v
   -> String
 encode v = AArg.stringify $ Enc.encodeJson v
-
-type Type_Ap :: forall k1 k2. (k1 -> k2) -> k1 -> k2
-type Type_Ap f x = f x
-
-type Type_Ap_R :: forall k1 k2. k1 -> (k1 -> k2) -> k2
-type Type_Ap_R x f = f x
-
-infixr 0 type Type_Ap as $
-infixr 0 type Type_Ap_R as #
 
 arg2' :: forall a1 a2 r. a2 -> (a1 -> a2 -> r) -> (a1 -> r)
 arg2' a2 f a1 = f a1 a2

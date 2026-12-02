@@ -206,6 +206,7 @@ import Type.Proxy (Proxy(..)) as M
 import Z.Z.Core
   ( class C'Relate
   , class ConsSymbol
+  , type ($)
   , T'apply
   , T'const
   , T'id
@@ -220,7 +221,6 @@ import Z.Z.Run
   , type (@.->)
   , type (@^->)
   ) as M
-import Z.Z.Util (type ($)) as M
 import Z.Z.Wraps
   ( class Unwraps
   , class Wraps

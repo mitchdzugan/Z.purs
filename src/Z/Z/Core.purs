@@ -21,7 +21,11 @@ module Z.Z.Core
   , T'RelatedBy
   , T'_
   , T'apply
+  , T'applyFlipped
+  , T'applyFn
   , T'comp
+  , T'compFn
+  , T'compFn1
   , T'const
   , T'flip
   , T'id
@@ -139,6 +143,12 @@ module Z.Z.Core
   , tryParseInt
   , tryParseNum
   , tup'flip
+  , type (#)
+  , type ($)
+  , type ($->)
+  , type (-><<<->)
+  , type (<<<)
+  , type (<<<->)
   , unsafeRunEffM
   , varF'inj
   , varf'match
@@ -309,8 +319,30 @@ type T'const t'use t'ignore = T2'0 t'use t'ignore
 type T'apply :: forall k1 k2. (k1 -> k2) -> k1 -> k2
 type T'apply tf t1 = tf t1
 
+type T'applyFlipped :: forall k1 k2. k1 -> (k1 -> k2) -> k2
+type T'applyFlipped t1 tf = tf t1
+
+infixr 0 type T'apply as $
+infixr 0 type T'applyFlipped as #
+
 type T'comp :: forall k1 k2 k3. (k1 -> k2) -> (k3 -> k1) -> k3 -> k2
 type T'comp f g x = f (g x)
+
+infixr 0 type T'comp as <<<
+
+type T'compFn :: forall k. (Type -> k) -> Type -> Type -> k
+type T'compFn f pnext x = T'comp f ((->) pnext) x
+
+infixr 0 type T'compFn as <<<->
+
+type T'compFn1 p1 pnext x = T'comp ((->) p1) ((->) pnext) x
+
+infixr 0 type T'compFn1 as -><<<->
+
+type T'applyFn :: forall k. ((Type -> Type) -> k) -> Type -> k
+type T'applyFn tf tv = tf ((->) tv)
+
+infixr 0 type T'applyFn as $->
 
 type T'flip :: forall k1 k2 k3. (k1 -> k2 -> k3) -> k2 -> k1 -> k3
 type T'flip f a b = f b a

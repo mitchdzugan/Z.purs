@@ -1,17 +1,17 @@
 module Z.Z.Define.X.Lodash
-  ( _Alter
-  , _Cons
-  , _ConsAt
-  , _Eval
-  , _Eval_
-  , _Exec
-  , _Exec_
-  , _Freeze
-  , _Insert
-  , _Lookup
-  , _Modify
-  , _Run
-  , _Run_
+  ( x_Alter
+  , x_Cons
+  , x_ConsAt
+  , x_Eval
+  , x_Eval_
+  , x_Exec
+  , x_Exec_
+  , x_Freeze
+  , x_Insert
+  , x_Lookup
+  , x_Modify
+  , x_Run
+  , x_Run_
   ) where
 
 import Prelude
@@ -46,41 +46,41 @@ import Z.Z.Define.X.Index
 
 type T'use'_'AsSym p f = T'useAsSym "_" p f
 
-_Eval :: forall @p @v. T'use'_'AsSym p (T'xEval (->) v)
-_Eval = xEval @p @v
+x_Eval :: forall @v p. T'use'_'AsSym p (T'xEval (->) v)
+x_Eval = xEval @p @v
 
-_Eval_ :: forall @p @v. T'use'_'AsSym p (T'xEval T'useDefault v)
-_Eval_ = xEval_ @p
+x_Eval_ :: forall @v p. T'use'_'AsSym p (T'xEval T'useDefault v)
+x_Eval_ = xEval_ @p
 
-_Exec :: forall @p @v. T'use'_'AsSym p (T'xExec (->) v)
-_Exec = xExec @p @v
+x_Exec :: forall @v p. T'use'_'AsSym p (T'xExec (->) v)
+x_Exec = xExec @p @v
 
-_Exec_ :: forall @p @v. T'use'_'AsSym p (T'xExec T'useDefault v)
-_Exec_ = xExec_ @p
+x_Exec_ :: forall @v p. T'use'_'AsSym p (T'xExec T'useDefault v)
+x_Exec_ = xExec_ @p
 
-_Run :: forall @p @v. T'use'_'AsSym p (T'xRun (->) v)
-_Run = xRun @p @v
+x_Run :: forall @v p. T'use'_'AsSym p (T'xRun (->) v)
+x_Run = xRun @p @v
 
-_Run_ :: forall @p @v. T'use'_'AsSym p (T'xRun T'useDefault v)
-_Run_ = xRun_ @p
+x_Run_ :: forall @v p. T'use'_'AsSym p (T'xRun T'useDefault v)
+x_Run_ = xRun_ @p
 
-_Alter :: forall @p. T'use'_'AsSym p T'xAlter
-_Alter = xAlter @p
+x_Alter :: forall p. T'use'_'AsSym p T'xAlter
+x_Alter = xAlter @p
 
-_ConsAt :: forall @p. T'use'_'AsSym p T'xConsAt
-_ConsAt = xConsAt @p
+x_ConsAt :: forall p. T'use'_'AsSym p T'xConsAt
+x_ConsAt = xConsAt @p
 
-_Cons :: forall @p. T'use'_'AsSym p T'xCons
-_Cons = xCons @p
+x_Cons :: forall p. T'use'_'AsSym p T'xCons
+x_Cons = xCons @p
 
-_Freeze :: forall @p @v. T'use'_'AsSym p (T'xFreeze v)
-_Freeze = xFreeze @p @v
+x_Freeze :: forall @v p. T'use'_'AsSym p (T'xFreeze v)
+x_Freeze = xFreeze @p @v
 
-_Insert :: forall @p. T'use'_'AsSym p T'xInsert
-_Insert = xInsert @p
+x_Insert :: forall p. T'use'_'AsSym p T'xInsert
+x_Insert = xInsert @p
 
-_Lookup :: forall @p. T'use'_'AsSym p T'xLookup
-_Lookup = xLookup @p
+x_Lookup :: forall p. T'use'_'AsSym p T'xLookup
+x_Lookup = xLookup @p
 
-_Modify :: forall @p. T'use'_'AsSym p T'xModify
-_Modify = xModify @p
+x_Modify :: forall p. T'use'_'AsSym p T'xModify
+x_Modify = xModify @p

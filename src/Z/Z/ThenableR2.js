@@ -33,10 +33,9 @@ export const js_thenableR_asyncFromEff = (eff) => async () => eff();
 
 export const js_thenableR_asyncFromEffPromise = (effP) => effP;
 
-export const js_thenableR_parallel = (rt0) => (thnblRs) => (r) => {
-  const isSync = !rt0();
+export const js_thenableR_parallel = (isA) => (thnblRs) => (r) => {
   const ths = thnblRs.map((thnblR) => thnblR(r));
-  return isSync ? ths : Promise.all(ths);
+  return isA ? Promise.all(ths) : ths;
 };
 
 class NonError extends Error {
@@ -46,16 +45,16 @@ class NonError extends Error {
   }
 }
 
-export const js_thenableR_try = (rt0) => (Left) => (Right) => (thR) => (r) => {
+export const js_thenableR_try = (isA) => (Left) => (Right) => (thR) => (r) => {
   const toL = (e) => Left(e instanceof Error ? e : new NonError(e));
-  if (!rt0()) {
-    try {
-      return Right(thR(r));
-    } catch (caught) {
-      return toL(caught);
-    }
+  if (isA) {
+    return thR(r).then(Right).catch(toL);
   }
-  return thR(r).then(Right).catch(toL);
+  try {
+    return Right(thR(r));
+  } catch (caught) {
+    return toL(caught);
+  }
 };
 
 export const js_S_thenableR_map = (f) => (thR) => (r) => f(thR(r));
