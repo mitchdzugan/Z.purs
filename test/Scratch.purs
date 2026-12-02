@@ -7,42 +7,30 @@ import Effect.Unsafe (unsafePerformEffect)
 import Z.Z.AsyncIt (asyncIt'mk, asyncIt'sink)
 import Z.Z.Debug (traceMJsStr)
 import Z.Z.Define.Default (defDefault)
-import Z.Z.Define.Instance (addAt, headEntriesAt, insert, lookup, valsAt)
-import Z.Z.Define.X.Index
-  ( class XMk
-  , xAdd
-  , xAddAt
-  , xAssign
-  , xClear
-  , xClearAt
-  , xDelete
-  , xEntries
-  , xEntriesAt
-  , xEval
-  , xEval_
-  , xExec
-  , xFreeze
-  , xHeadSize
-  , xHeadSizeAt
-  , xLookup
-  , xLookupOr
-  , xRun
-  , xSize
-  , xSizeAt
+import Z.Z.Define.Generic
+  ( add
+  , addAt
+  , assign
+  , delete
+  , entries
+  , headEntriesAt
+  , headSize
+  , headSizeAt
+  , insert
+  , lookup
+  , lookupOr
+  , self
+  , size
+  , sizeAt
+  , valsAt
   )
+import Z.Z.Define.X.Index (xEval_, xExec)
 import Z.Z.Eff.Dict (XDict, dict'collect)
 import Z.Z.Eff.Ref (XRef, XRef'W)
 import Z.Z.HashMap (hm2d'collect)
 import Z.Z.Id (IdentP'Full(..), _0, identP'els)
 import Z.Z.It (it'forM, it'forM_, it'maximum, it'minimum, it'range)
-import Z.Z.Run2
-  ( Future
-  , RunS
-  , ctxE'runAt
-  , ctxR'askAt
-  , ctxR'runAt
-  , ctxS'run
-  )
+import Z.Z.Run2 (Future, RunS, ctxE'runAt, ctxR'askAt, ctxR'runAt, ctxS'run)
 import Z.Z.ThenableR2
   ( async'fromEff
   , async'run
@@ -96,9 +84,9 @@ testRun
   :: forall x
    . RunS (r :: { b :: XRef String, c :: XDict Int String } | x) String
 testRun = do
-  b <- xFreeze @"r.b"
-  v1 <- xLookupOr @"r.c" b 1
-  v2 <- xLookupOr @"r.c" b 2
+  b <- self @"r.b"
+  v1 <- lookupOr @"r.c" b 1
+  v2 <- lookupOr @"r.c" b 2
   pure $ "v1:[ " <> v1 <> " ] v2:[ " <> v2 <> " ]"
 
 main :: Effect Unit
@@ -217,28 +205,28 @@ main = do
   traceM $ ctxS'run do
     traceM "-"
     tmp <- xExec @"s" @(XRef'W Int) 123 do
-      xAssign @"s" 111
+      assign @"s" 111
     traceM { tmp }
     res <- xExec @"r"
       @{ b :: XRef String, c :: XDict Int String }
       { b: "xD", c: [] }
       do
-        xAssign @"r.b" "=P"
-        xAddAt @"r.c" _0 [ 4 /\ "d" ]
-        xAssign @"r.c" $ dict'collect [ 1 /\ "a", 2 /\ "b" ]
-        xDelete @"r.c" 2
-        xAddAt @"r.c" _0 [ 3 /\ "c" ]
-        v1 <- xLookupOr @"r.c" "MISSING" 1
-        v2 <- xLookupOr @"r.c" "MISSING" 2
-        v3 <- xLookupOr @"r.c" "MISSING" 3
-        v4 <- xLookupOr @"r.c" "MISSING" 4
-        entries <- xEntries @"r.c"
+        assign @"r.b" "=P"
+        addAt @"r.c" _0 [ 4 /\ "d" ]
+        assign @"r.c" $ dict'collect [ 1 /\ "a", 2 /\ "b" ]
+        delete @"r.c" 2
+        addAt @"r.c" _0 [ 3 /\ "c" ]
+        v1 <- lookupOr @"r.c" "MISSING" 1
+        v2 <- lookupOr @"r.c" "MISSING" 2
+        v3 <- lookupOr @"r.c" "MISSING" 3
+        v4 <- lookupOr @"r.c" "MISSING" 4
+        entries <- entries @"r.c"
         traceM { v1, v2, v3, v4 }
         traceM { entries }
         testRun >>= traceM
     traceM $ (/\) res.c res.b
     xEval_ @"hm" @(XDict (Int /\ String /\ Boolean) String) do
-      xAdd @"hm"
+      add @"hm"
         [ (1 /\ "a" /\ true) /\ "1at"
         , (1 /\ "b" /\ true) /\ "1bt"
         , (1 /\ "c" /\ true) /\ "1ct"
@@ -255,27 +243,27 @@ main = do
         , (2 /\ "d" /\ false) /\ "2df"
         ]
       traceM "--------------------------------------"
-      xSize @"hm" >>= traceM
-      xSizeAt @"hm" (1 /\ _0) >>= traceM
-      xSizeAt @"hm" (1 /\ "a" /\ _0) >>= traceM
-      xSizeAt @"hm" (2 /\ _0) >>= traceM
+      size @"hm" >>= traceM
+      sizeAt @"hm" (1 /\ _0) >>= traceM
+      sizeAt @"hm" (1 /\ "a" /\ _0) >>= traceM
+      sizeAt @"hm" (2 /\ _0) >>= traceM
       traceM "-------------------"
-      xHeadSize @"hm" >>= traceM
-      xHeadSizeAt @"hm" (1 /\ _0) >>= traceM
-      xHeadSizeAt @"hm" (1 /\ "a" /\ _0) >>= traceM
-      xHeadSizeAt @"hm" (2 /\ _0) >>= traceM
+      headSize @"hm" >>= traceM
+      headSizeAt @"hm" (1 /\ _0) >>= traceM
+      headSizeAt @"hm" (1 /\ "a" /\ _0) >>= traceM
+      headSizeAt @"hm" (2 /\ _0) >>= traceM
       traceM "-------------------"
-      xDelete @"hm" (1 /\ "a" /\ true)
+      delete @"hm" (1 /\ "a" /\ true)
       traceM "-------------------"
-      xSize @"hm" >>= traceM
-      xSizeAt @"hm" (1 /\ _0) >>= traceM
-      xSizeAt @"hm" (1 /\ "a" /\ _0) >>= traceM
-      xSizeAt @"hm" (2 /\ _0) >>= traceM
+      size @"hm" >>= traceM
+      sizeAt @"hm" (1 /\ _0) >>= traceM
+      sizeAt @"hm" (1 /\ "a" /\ _0) >>= traceM
+      sizeAt @"hm" (2 /\ _0) >>= traceM
       traceM "-------------------"
-      xHeadSize @"hm" >>= traceM
-      xHeadSizeAt @"hm" (1 /\ _0) >>= traceM
-      xHeadSizeAt @"hm" (1 /\ "a" /\ _0) >>= traceM
-      xHeadSizeAt @"hm" (2 /\ _0) >>= traceM
+      headSize @"hm" >>= traceM
+      headSizeAt @"hm" (1 /\ _0) >>= traceM
+      headSizeAt @"hm" (1 /\ "a" /\ _0) >>= traceM
+      headSizeAt @"hm" (2 /\ _0) >>= traceM
       traceM "--------------------------------------"
       ctxR'askAt @"hm" <#> unwrap <#> unwrap <#> traceMJsStr <#>
         unsafePerformEffect

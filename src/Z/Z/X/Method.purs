@@ -1,9 +1,5 @@
 module Z.Z.X.Method
-  ( (@#)
-  , (@.)
-  , (@<=>)
-  , (@=)
-  , T'x'add
+  ( T'x'add
   , T'x'addAt
   , T'x'alter
   , T'x'assign
@@ -170,7 +166,7 @@ import Data.Maybe (isJust)
 import Data.Maybe.First (First)
 import Data.Monoid.Endo (Endo)
 import Z.Z.Barlow (class C'Barlow, barlow)
-import Z.Z.Core (lz, may'_, rec'get)
+import Z.Z.Core (may'_, rec'get)
 import Z.Z.It
   ( class Collectable
   , class Iterable
@@ -331,8 +327,6 @@ type T'x'assign use p =
 x'assign :: forall @p. T'x'assign T'id p
 x'assign = xAt'call @p @XM'assign
 
-infixl 6 x'assign as @=
-
 -----------------------------------------
 
 foreign import data XM'assignAt :: Type
@@ -359,8 +353,6 @@ type T'x'assignPure use p =
 
 x'assignPure :: forall @p. T'x'assignPure T'id p
 x'assignPure v = xAt'call @p @XM'assign (pure v)
-
-infixl 6 x'assignPure as @<=>
 
 -----------------------------------------
 
@@ -786,7 +778,7 @@ type T'x'alter use p =
 
 x'alter :: forall @p. T'x'alter T'id p
 x'alter k f = x'lookup @p k <#> f >>= may'_
-  (lz \_ -> x'remove @p k)
+  (\_ -> x'remove @p k)
   (\v -> x'insert @p k v)
 
 -----------------------------------------
@@ -803,7 +795,7 @@ type T'x'modify use p =
 
 x'modify :: forall @p. T'x'modify T'id p
 x'modify k f = x'lookup @p k <#> map f >>= may'_
-  (lz \_ -> x'remove @p k)
+  (\_ -> x'remove @p k)
   (\v -> x'insert @p k v)
 
 -----------------------------------------
@@ -822,8 +814,6 @@ type T'x'extract use p =
 
 x'extract :: forall @p. T'x'extract T'id p
 x'extract = xAt'get @p @XG'extract
-
-infixl 6 x'extract as @.
 
 -------------------------------------------------------------------------
 

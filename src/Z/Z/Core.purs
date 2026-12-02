@@ -7,10 +7,10 @@ module Z.Z.Core
   , (?)
   , AntiUnit
   , Eff'At(..)
-  , Immediate(..)
+  , Im
   , JsAny
   , JsError(..)
-  , Lazy(..)
+  , Lz
   , Object
   , P
   , ParseError
@@ -45,9 +45,11 @@ module Z.Z.Core
   , arr'size
   , arr'slice
   , arr'take
+  , class AssumedLzTag
   , class C'Relate
   , class ConsSymbol
   , class LazyVal
+  , class LazyValImpl
   , class Numberable
   , class Proxyable
   , class Resulting
@@ -69,7 +71,6 @@ module Z.Z.Core
   , fromPureJsError
   , fromPureParseError
   , idLens
-  , im
   , inc
   , ini'stringify
   , int'romanNumeral
@@ -84,7 +85,6 @@ module Z.Z.Core
   , jsonRmNils
   , jsonStr
   , lazyVal
-  , lz
   , mapL
   , may'_
   , may'filter
@@ -146,9 +146,9 @@ module Z.Z.Core
   , type (#)
   , type ($)
   , type ($->)
+  , type (&->)
   , type (:&->)
   , type (<<<)
-  , type (&->)
   , unsafeRunEffM
   , varF'inj
   , varf'match
@@ -171,7 +171,7 @@ import Data.Functor.Variant as VarF
 import Data.Int as Int
 import Data.Lens (Lens', lens')
 import Data.List as List
-import Data.Maybe (Maybe)
+import Data.Maybe (Maybe(..))
 import Data.Maybe as May
 import Data.Newtype (class Newtype, unwrap, wrap)
 import Data.Ring as Ring
@@ -595,11 +595,22 @@ objST'peek = ObjSt.peek
 objST'has :: forall t581 r583. String -> STObject r583 t581 -> ST r583 Boolean
 objST'has k o = May.isJust <$> ObjSt.peek k o
 
-may'or :: forall @lz a. LazyVal lz a => lz -> May.Maybe a -> a
-may'or la = May.fromMaybe' $ lazyVal la
+may'or
+  :: forall lzTag @lz a
+   . LazyVal lzTag lz a
+  => lz
+  -> May.Maybe a
+  -> a
+may'or la = May.fromMaybe' $ lazyVal @lzTag la
 
-may'_ :: forall @lz a b. LazyVal lz b => lz -> (a -> b) -> May.Maybe a -> b
-may'_ lb = May.maybe' $ lazyVal lb
+may'_
+  :: forall lzTag @lz a b
+   . LazyVal lzTag lz b
+  => lz
+  -> (a -> b)
+  -> May.Maybe a
+  -> b
+may'_ lb = May.maybe' $ lazyVal @lzTag lb
 
 eOr'_ :: forall e v a. (e -> a) -> (v -> a) -> Eor.Either e v -> a
 eOr'_ = Eor.either
@@ -802,26 +813,32 @@ unsafeRunEffM eff = pure unit <#> \_ -> unsafePerformEffect eff
 
 ------
 
-newtype Lazy a = Lazy (Unit -> a)
-
-derive instance Newtype (Lazy a) _
-
-lz :: forall a. (Unit -> a) -> Lazy a
-lz = Lazy
-
-newtype Immediate a = Immediate a
-
-derive instance Newtype (Immediate a) _
-
-im :: forall a. a -> Immediate a
-im = Immediate
-
-class LazyVal vIn vOut | vIn -> vOut where
+class LazyValImpl :: forall k. k -> Type -> Type -> Constraint
+class LazyValImpl lzTag vIn vOut | lzTag vOut -> vIn where
   lazyVal :: vIn -> Unit -> vOut
 
-instance LazyVal (Lazy a) a where
-  lazyVal = unwrap
-else instance LazyVal (Immediate a) a where
-  lazyVal v _ = unwrap v
-else instance LazyVal a a where
+instance LazyValImpl Lz (Unit -> a) a where
+  lazyVal = identity
+else instance LazyValImpl lzTag a a where
   lazyVal v _ = v
+
+foreign import data Lz :: Type
+foreign import data Im :: Type
+
+class AssumedLzTag vOut vIn lzTag | vOut vIn -> lzTag
+
+instance AssumedLzTag vOut vOut Im
+else instance AssumedLzTag vOut (any -> vIn) Lz
+else instance AssumedLzTag vOut vIn Im
+
+class
+  ( LazyValImpl lzTag vIn vOut
+  , AssumedLzTag vOut vIn lzTag
+  ) <=
+  LazyVal lzTag vIn vOut
+
+instance
+  ( LazyValImpl lzTag vIn vOut
+  , AssumedLzTag vOut vIn lzTag
+  ) =>
+  LazyVal lzTag vIn vOut

@@ -38,13 +38,7 @@ import Z.Z.Core
   , zScoreToPercentile
   , (<$$>)
   )
-import Z.Z.HashMap
-  ( HashMap
-  , hm'collect
-  , hm'lookup
-  , hm'vals
-  , hm2d'collect
-  )
+import Z.Z.HashMap (HashMap, hm'collect, hm'lookup, hm'vals, hm2d'collect)
 import Z.Z.HashSet (HashSet, hs'collect, hs'has)
 import Z.Z.Id (class Identable, IdV, Idented, ident'get, idented'mk, idented'v)
 import Z.Z.It

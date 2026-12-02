@@ -62,7 +62,6 @@ import Z.Z.Core
   , fromPureJsError
   , fromPureParseError
   , jsonFromForeign
-  , lz
   , mapL
   , may'_
   , may'filter
@@ -353,7 +352,7 @@ var'decodeImpl json = do
   onDecodeGeneric :: { inj :: Json, at :: String } -> RunDecodeX x (Variant r)
   onDecodeGeneric { inj, at } = bind
     (ctx'expand $ rowFirst @Var''XDecode @r (at /\ inj))
-    (may'_ (lz \_ -> dec'fail $ dec'atKey at $ dec'unexpectedValue inj) pure)
+    (may'_ (\_ -> dec'fail $ dec'atKey at $ dec'unexpectedValue inj) pure)
 
 ----------------------------------------------------------------------
 

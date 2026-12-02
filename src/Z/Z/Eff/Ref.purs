@@ -10,10 +10,11 @@ module Z.Z.Eff.Ref
 import Prelude
 
 import Effect (Effect)
-import Z.Z.Define.Instance (class Def'RWMethod)
+import Z.Z.Define.Instance (class Def'RWMethod, class Def'RWProperty, DefL'Self)
 import Z.Z.Define.X.Index
   ( class Def'FreezeM
   , class Def'MkM
+  , class RWTag'CanRead
   , class RWTag'CanWrite
   , DefL'Assign
   , EffReader'RW
@@ -45,6 +46,11 @@ instance
   RWTag'CanWrite rw =>
   Def'RWMethod rw DefL'Assign (Eff'Ref a) a (Effect Unit) where
   instRWCallImpl = js_ref_set unit
+
+instance
+  RWTag'CanRead rw =>
+  Def'RWProperty rw DefL'Self (Eff'Ref a) (Effect a) where
+  instRWGetImpl = js_ref_get
 
 type XRef :: Type -> Type
 type XRef a = EffReader'RW (Eff'Ref a)

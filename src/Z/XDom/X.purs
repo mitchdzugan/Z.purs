@@ -16,17 +16,10 @@ import Z.Prelude
 import Unsafe.Coerce (unsafeCoerce)
 import Z.XDom.Preact (ElProps)
 import Z.Z.Define.Default (defDefault)
-import Z.Z.Define.Instance (size)
+import Z.Z.Define.Generic (size)
 import Z.Z.Define.X.Index
-  ( class XFreeze
-  , XFrozen
+  ( XFrozen
   , XX
-  , xClear
-  , xClearAt
-  , xCons
-  , xInsert
-  , xPush
-  , xRun_
   )
 import Z.Z.Eff.Dict (Dict, RDict, RWriter, XDict, XWriter, dict'collect)
 import Z.Z.X.Core (class X'Results'R'Eff)

@@ -12,7 +12,7 @@ module Z.Z.X.Readables.RW.HashSet2D
 
 import Z.Z.X.UtilPrelude
 
-import Z.Z.Core (arr'concat, lz, may'_, (<##>))
+import Z.Z.Core (arr'concat, may'_, (<##>))
 import Z.Z.Eff.Bin2D
   ( Eff'Bin2D
   , eff'bin2D'addAt
@@ -228,7 +228,7 @@ instance
   ) =>
   Eff'RW'Method XM'resetAt (R'HashSet2D k a) rwTag k Unit where
   eff'rw'call (R'HashSet2D (st /\ init)) k = may'_
-    (lz \_ -> eff'bin2D'clearAt k st)
+    (\_ -> eff'bin2D'clearAt k st)
     (\hs -> eff'hs2D'setAt k hs st)
     (hm'lookup k init)
 

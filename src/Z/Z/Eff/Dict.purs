@@ -32,6 +32,7 @@ import Z.Z.Core
   )
 import Z.Z.Defaultable (class Generable, GDefault)
 import Z.Z.Define.Default (class Def'Default)
+import Z.Z.Define.Generic (addAt, entriesAt, lookup, sizeAt)
 import Z.Z.Define.Instance
   ( class Def'Method
   , class Def'Property
@@ -50,12 +51,8 @@ import Z.Z.Define.Instance
   , DefL'Lookup
   , DefL'PushAt
   , DefL'SizeAt
-  , addAt
-  , entriesAt
   , instRWCallImpl
   , instRWGetImpl
-  , lookup
-  , sizeAt
   )
 import Z.Z.Define.X.Index
   ( class Def'FreezeM

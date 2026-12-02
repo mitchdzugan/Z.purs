@@ -486,7 +486,7 @@ pageTableRow rowKey rowCn cells = do
   where
   cell i = do
     let isStart = i == 1 || i == 5
-    let mcell = may'or (lz \_ -> pass) $ nth cells i
+    let mcell = may'or (\_ -> pass) $ nth cells i
     pure $ dom'div do
       el'addCn "left-0 top-0 absolute h-full w-full flex items-center"
       el'addCn $ if isStart then "justify-start" else "justify-center"

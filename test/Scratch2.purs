@@ -2,11 +2,22 @@ module Test.Scratch2 where
 
 import Node.Z.Prelude
 
+import Data.Lens (to)
 import Debug (traceM)
-import Z.Z.Define.Generic (X, X_, alter, lookup)
-import Z.Z.Define.X.Index (xEval, xEval_, xFreeze, xThrow, xThrow_, xTry)
-import Z.Z.Define.X.Lodash (x_Freeze)
+import Z.Z.Define.Generic
+  ( X
+  , X_
+  , alter
+  , assign
+  , lookup
+  , over'
+  , self
+  , update
+  , view'
+  )
+import Z.Z.Define.X.Index (xEval, xEval_, xRunR, xThrow, xThrow_, xTry)
 import Z.Z.Eff.Dict (Dict, XDict, dict'collect)
+import Z.Z.Eff.Ref (XRef)
 import Z.Z.Record (rec'complete)
 import Z.Z.Run2
   ( RunA
@@ -70,8 +81,23 @@ main = do
   traceM $ lookup "sdf" $ alter "sdf" (\_ -> Just 346) (dict'collect [])
   traceM $ dict'collect [] # lookup ""
   pure $ ctxS'run do
-    xEval @X_ @String "asdfasdf" do
-      v <- xFreeze @"_"
+    xEval @"s" @(XRef { a :: Int }) { a: 4444 } do
+      xRunR @"r" { a: 55555 } do
+        traceM "... Generics ...................................."
+        r <- self @"r"
+        s <- self @"s"
+        traceM { r, s }
+        over' @"a" @"s" inc
+        ra <- view' @"a" @"r"
+        sa <- view' @"a" @"s"
+        traceM { ra, sa }
+        traceM "^^^ Generics ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+    xEval @X_ @(XRef Int) 42068 do
+      update @X_ inc
+      updated <- self @X_
+      traceM { updated }
+    xRunR @"asdf" "asdfasdf" do
+      v <- self @"asdf" <#> (<>) "...!!!!!!!.."
       traceM { v }
     xEval_ @X_ @(XDict String Int) do
       preAlt <- lookup @X_ "sdf"
@@ -86,6 +112,10 @@ main = do
       traceM { preAlt, postAlt }
       pure unit
   traceM $ "-------  DONE   ---   alter   ------------------------"
+  traceM $ self { a: 23 }
+  traceM $ over' @"a" inc $ assign { a: 267 } { a: 23 }
+  traceM $ view' @"a" { a: 23 }
+  traceM $ update inc 9999991
 
 traceThing :: forall m. Monad m => { a :: Int, b :: String } -> m Unit
 traceThing = traceM

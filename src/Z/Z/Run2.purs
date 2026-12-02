@@ -51,7 +51,6 @@ import Z.Z.Core
   , obj'empty
   , rec'get
   )
-import Z.Z.Define.Instance (class Def'Method, DefL'Throw)
 import Z.Z.ThenableR2
   ( class ThenableR'RT
   , Tag'Async
@@ -71,10 +70,6 @@ foreign import data Ctx :: Row Type -> Type
 foreign import data Ctx'Extract :: Row Type -> Type
 
 foreign import data Ctx'Except :: Type -> Type
-
-instance
-  Def'Method DefL'Throw (Ctx'Except e) e (Effect a) where
-  instCallImpl = ctxExc'throw
 
 -----------------------------
 

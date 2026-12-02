@@ -209,7 +209,7 @@ getEventDataImpl = do
           else do
             x'assign @"isDropRound" true
             x'update @"depth" inc
-        x'assignPure @"prev" { base: baseSet, round }
+        x'assign @"prev" $ pure { base: baseSet, round }
         x'assignPure @"prev" { base: baseSet, round }
         pure $
           { round

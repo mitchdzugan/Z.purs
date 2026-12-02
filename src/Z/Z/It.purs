@@ -67,16 +67,7 @@ import Effect (Effect)
 import Effect.Unsafe (unsafePerformEffect)
 import Foreign.Object (Object)
 import Unsafe.Coerce (unsafeCoerce)
-import Z.Z.Core
-  ( class LazyVal
-  , T'comp
-  , arr'concatMaybes
-  , eOr'_
-  , im
-  , lz
-  , may'_
-  , may'or
-  )
+import Z.Z.Core (Im, T'comp, arr'concatMaybes, eOr'_, may'_, may'or)
 import Z.Z.Eff.Array
   ( Eff'PartialArray
   , eff'array'cons
@@ -188,7 +179,7 @@ rawIt'process onEl onDone init rawIt = tailRecM loop (Left init)
   where
   loop resOr_ = eOr'_ loopStep (pure <<< Done) resOr_
   loopStep carry = may'_
-    (lz \_ -> Done <$> onDone carry)
+    (\_ -> Done <$> onDone carry)
     (\el -> onEl carry el <#> eOr'_ (Loop <<< Left) Done)
     (unsafePerformEffect $ rawIt'next rawIt)
 
@@ -332,9 +323,8 @@ it'intercalate
   :: forall it m
    . Iterable it m
   => Monoid m
-  => LazyVal m m
   => (m -> it -> m)
-it'intercalate inter = may'or (im mempty) <<< flip it'reduce Nothing \acc el ->
+it'intercalate inter = may'or (mempty @m) <<< flip it'reduce Nothing \acc el ->
   Just $ may'_ el (\els -> els <> inter <> el) acc
 
 it'some :: forall it el. Iterable it (Maybe el) => it -> Iterator el

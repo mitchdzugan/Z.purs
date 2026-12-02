@@ -168,6 +168,7 @@ import Z.Z.X.Method
   , T'x'toArrayOf'b
   , T'x'view
   , T'x'view'b
+  , x'extract
   , x'over
   , x'over'b
   , x'preview
@@ -180,7 +181,6 @@ import Z.Z.X.Method
   , x'toArrayOf'b
   , x'view
   , x'view'b
-  , (@.)
   )
 import Z.Z.X.Readables.Base (LogLevel(..), X'BaseM, x'out'')
 import Z.Z.X.Util (js_timeout)
@@ -306,7 +306,7 @@ r'run = r'run'' @p
 type T'r'ask p = forall x' x r. ConsSymbol p (X'R r) x' x => x @*-> r
 
 r'ask :: forall p. T'use'r'AsSym p (T'x'extract T'id)
-r'ask = (@.) @p
+r'ask = x'extract @p
 
 r'view :: forall p. T'use'r'AsSym p (T'x'view T'id)
 r'view = x'view @p
@@ -634,7 +634,7 @@ type T'use's'AsSym p f = T'useAsSym "_'x'state" p f
 --------------------------------------------
 
 s'get :: forall p. T'use's'AsSym p (T'x'extract T'id)
-s'get = (@.) @p
+s'get = x'extract @p
 
 s'view :: forall p. T'use's'AsSym p (T'x'view T'id)
 s'view = x'view @p

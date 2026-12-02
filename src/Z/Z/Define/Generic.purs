@@ -15,6 +15,8 @@ module Z.Z.Define.Generic
   , add
   , addAt
   , alter
+  , assign
+  , assignPure
   , class CallGStateInstFn
   , class DefG'StateInstFn
   , class DefG'StateMCompleter
@@ -47,37 +49,67 @@ module Z.Z.Define.Generic
   , keysAt
   , lookup
   , lookupOr
+  , mapSelf
   , modify
+  , over
+  , over'
+  , preview
+  , preview'
   , push
   , pushAt
   , remove
   , replace
+  , self
+  , set
+  , set'
+  , setPure
+  , setPure'
   , size
   , sizeAt
+  , toArrayOf
+  , toArrayOf'
   , toPureGStateFn
+  , update
   , vals
   , valsAt
+  , view
+  , view'
   ) where
 
 import Prelude
 
+import Data.Lens (Forget, Optic, Optic')
+import Data.Lens as Lens
+import Data.List (List)
 import Data.Maybe (Maybe, isJust)
+import Data.Monoid.Endo (Endo)
 import Data.Tuple (curry, fst, snd, uncurry)
 import Data.Tuple.Nested (type (/\), (/\))
 import Type.Proxy (Proxy)
+import Z.Z.Barlow
+  ( class ConstructBarlow'ArrGet'
+  , class ConstructBarlow'Get
+  , class ConstructBarlow'Get'
+  , class ConstructBarlow'MayGet'
+  , class ConstructBarlow'Set'
+  , First
+  , barlow
+  )
 import Z.Z.Core
-  ( class LazyVal
+  ( class AssumedLzTag
+  , class LazyVal
   , type ($)
   , type ($->)
   , type (:&->)
   , T'id
-  , lz
   , may'_
   , may'or
   )
 import Z.Z.Define.Instance
   ( class InstFn
   , DefL'Method
+  , DefL'Property
+  , DefL'Self
   , DefM'AddAt
   , DefM'ClearAt
   , DefM'ConsAt
@@ -91,11 +123,20 @@ import Z.Z.Define.Instance
   , DefM'Lookup
   , DefM'PushAt
   , DefM'SizeAt
+  , DefP'Self
   , instFn
   )
-import Z.Z.Define.X.Index (class XMethod, XAt, xCall)
+import Z.Z.Define.X.Index
+  ( class XMethod
+  , class XProperty
+  , DefL'Assign
+  , DefM'Assign
+  , XAt
+  , xCall
+  , xGet
+  )
 import Z.Z.Id (IdentP'Hole, _0)
-import Z.Z.Run2 (class RunRt, Run')
+import Z.Z.Run2 (class RunRt, Run', ctxR'askAtB)
 
 foreign import data GStateAccessReadOnly :: Type
 
@@ -188,6 +229,34 @@ instance
   gStateInstFn'cont param useResult =
     xCall @p @(DefL'Method method) param >>= useResult
 else instance
+  ( XProperty p (DefL'Property property) x result
+  , RunRt rt x
+  ) =>
+  DefG'StateInstFn (XAt p)
+    (DefL'Property property)
+    Unit
+    (Run' rt x)
+    GStateAccessFull
+    result where
+  gStateInstFn'cont _ useResult =
+    xGet @p @(DefL'Property property) >>= useResult
+else instance
+  DefG'StateInstFn value
+    (DefL'Property DefL'Self)
+    Unit
+    ((->) value)
+    GStateAccessReadOnly
+    value where
+  gStateInstFn'cont _ useResult v = useResult v v
+else instance
+  DefG'StateInstFn value
+    (DefL'Method DefL'Assign)
+    value
+    ((->) value)
+    GStateAccessFull
+    Unit where
+  gStateInstFn'cont v useResult _ = useResult unit v
+else instance
   ( InstFn tag value param instResult
   , PureGStateFn value instResult access result
   ) =>
@@ -241,88 +310,113 @@ instance
     gStateInstFn'cont @gFin @tag param (gStateM'pure @gFin)
 
 type GStateFn
-  :: forall k. Type -> k -> Type -> Type -> (Type -> Type) -> Type
-type GStateFn gFin tag param res useMFinalRes =
-  forall m acc mRes finalRes
-   . CallGStateInstFn gFin tag param m acc res mRes finalRes
+  :: forall k1 k2. k1 -> Type -> k2 -> Type -> Type -> (Type -> Type) -> Type
+type GStateFn gFinP gFin tag param res useMFinalRes =
+  forall gFinType m acc mRes finalRes
+   . GStateFinTypeFromM m gFinType
+  => GStateFinMk gFinP gFinType gFin
+  => CallGStateInstFn gFin tag param m acc res mRes finalRes
   => useMFinalRes (m finalRes)
 
 type AtHoleParam param = IdentP'Hole /\ param
 
 --------------------------------------------------------------------------
 
+self :: forall @gFinP gFin v. GStateFn gFinP gFin DefP'Self Unit v T'id
+self = gStateInstFn'call @gFin @DefP'Self unit
+
+--------------------------------------------------------------------------
+
 filter
-  :: forall @gFin el v
-   . GStateFn gFin DefM'Filter (el -> Boolean) v $-> (el -> Boolean)
+  :: forall @gFinP gFin el v
+   . GStateFn gFinP gFin DefM'Filter (el -> Boolean) v $-> (el -> Boolean)
 filter = gStateInstFn'call @gFin @DefM'Filter
 
 remove
-  :: forall @gFin el v
-   . GStateFn gFin DefM'Filter (el -> Boolean) v $-> (el -> Boolean)
-remove f = filter @gFin (not <<< f)
+  :: forall @gFinP gFin el v
+   . GStateFn gFinP gFin DefM'Filter (el -> Boolean) v $-> (el -> Boolean)
+remove f = filter @gFinP (not <<< f)
 
 ----------------------
 
 addAt
-  :: forall @gFin param it v
-   . GStateFn gFin DefM'AddAt (param /\ it) v $ param :&-> it
+  :: forall @gFinP gFin param it v
+   . GStateFn gFinP gFin DefM'AddAt (param /\ it) v $ param :&-> it
 addAt = curry (gStateInstFn'call @gFin @DefM'AddAt)
 
-add :: forall @gFin it v. GStateFn gFin DefM'AddAt (AtHoleParam it) v $-> it
-add = addAt @gFin _0
+add
+  :: forall @gFinP gFin it v
+   . GStateFn gFinP gFin DefM'AddAt (AtHoleParam it) v $-> it
+add = addAt @gFinP _0
 
 ----------------------
 
 consAt
-  :: forall @gFin param el v
-   . GStateFn gFin DefM'ConsAt (param /\ el) v $ param :&-> el
+  :: forall @gFinP gFin param el v
+   . GStateFn gFinP gFin DefM'ConsAt (param /\ el) v $ param :&-> el
 consAt = curry (gStateInstFn'call @gFin @DefM'ConsAt)
 
-cons :: forall @gFin it v. GStateFn gFin DefM'ConsAt (AtHoleParam it) v $-> it
-cons = consAt @gFin _0
+cons
+  :: forall @gFinP gFin it v
+   . GStateFn gFinP gFin DefM'ConsAt (AtHoleParam it) v $-> it
+cons = consAt @gFinP _0
 
 ----------------------
 
 pushAt
-  :: forall @gFin param el v
-   . GStateFn gFin DefM'PushAt (param /\ el) v $ param :&-> el
+  :: forall @gFinP gFin param el v
+   . GStateFn gFinP gFin DefM'PushAt (param /\ el) v $ param :&-> el
 pushAt = curry (gStateInstFn'call @gFin @DefM'PushAt)
 
-push :: forall @gFin it v. GStateFn gFin DefM'PushAt (AtHoleParam it) v $-> it
-push = pushAt @gFin _0
+push
+  :: forall @gFinP gFin it v
+   . GStateFn gFinP gFin DefM'PushAt (AtHoleParam it) v $-> it
+push = pushAt @gFinP _0
 
 ----------------------
 
-insert :: forall @gFin k v. GStateFn gFin DefM'Insert (k /\ v) Unit $ k :&-> v
+insert
+  :: forall @gFinP gFin k v
+   . GStateFn gFinP gFin DefM'Insert (k /\ v) Unit $ k :&-> v
 insert = curry (gStateInstFn'call @gFin @DefM'Insert)
 
 ----------------------
 
 clearAt
-  :: forall @gFin k. GStateFn gFin DefM'ClearAt k Unit $-> k
+  :: forall @gFinP gFin k. GStateFn gFinP gFin DefM'ClearAt k Unit $-> k
 clearAt = gStateInstFn'call @gFin @DefM'ClearAt
 
-clear :: forall @gFin. GStateFn gFin DefM'ClearAt IdentP'Hole Unit T'id
-clear = clearAt @gFin _0
+clear
+  :: forall @gFinP gFin. GStateFn gFinP gFin DefM'ClearAt IdentP'Hole Unit T'id
+clear = clearAt @gFinP _0
 
 ----------------------
 
-delete :: forall @gFin k. GStateFn gFin DefM'Delete k Unit $-> k
+delete :: forall @gFinP gFin k. GStateFn gFinP gFin DefM'Delete k Unit $-> k
 delete = gStateInstFn'call @gFin @DefM'Delete
 
 ----------------------
 
+assign :: forall @gFinP gFin v. GStateFn gFinP gFin DefM'Assign v Unit $-> v
+assign = gStateInstFn'call @gFin @DefM'Assign
+
+assignPure
+  :: forall @gFinP gFin ap v
+   . Applicative ap
+  => GStateFn gFinP gFin DefM'Assign (ap v) Unit $-> v
+assignPure v = assign @gFinP (pure v)
+
+----------------------
+
 lookup
-  :: forall @gFinP k v gFinType gFin m acc mRes finalRes
-   . GStateFinTypeFromM m gFinType
-  => CallGStateInstFn gFin DefM'Lookup k m acc (Maybe v) mRes finalRes
-  => GStateFinMk gFinP gFinType gFin
-  => (k -> m finalRes)
+  :: forall @gFinP gFin k v. GStateFn gFinP gFin DefM'Lookup k (Maybe v) $-> k
 lookup = gStateInstFn'call @gFin @DefM'Lookup
 
 has
-  :: forall @gFin k v acc m mRes finalRes
-   . DefG'StateInstFn gFin DefM'Lookup k m acc (Maybe v)
+  :: forall @gFinP gFinType gFin k v acc m mRes finalRes
+   . GStateFinTypeFromM m gFinType
+  => GStateFinMk gFinP gFinType gFin
+  => DefG'StateInstFn gFin DefM'Lookup k m acc (Maybe v)
   => DefG'StateMPure gFin Boolean m mRes
   => DefG'StateMCompleter gFin acc mRes m finalRes
   => k
@@ -331,11 +425,13 @@ has k = gStateM'complete @gFin @acc @mRes do
   gStateInstFn'cont @gFin @DefM'Lookup k $ isJust >>> gStateM'pure @gFin
 
 lookupOr
-  :: forall @gFin k v acc lz m mRes finalRes
-   . DefG'StateInstFn gFin DefM'Lookup k m acc (Maybe v)
+  :: forall @gFinP gFinType gFin k v acc lzTag @lz m mRes finalRes
+   . GStateFinTypeFromM m gFinType
+  => GStateFinMk gFinP gFinType gFin
+  => DefG'StateInstFn gFin DefM'Lookup k m acc (Maybe v)
   => DefG'StateMPure gFin v m mRes
   => DefG'StateMCompleter gFin acc mRes m finalRes
-  => LazyVal lz v
+  => LazyVal lzTag lz v
   => lz
   -> k
   -> m finalRes
@@ -345,18 +441,20 @@ lookupOr flback k = gStateM'complete @gFin @acc @mRes do
 ----------------------
 
 entriesAt
-  :: forall @gFin param entK entV
-   . GStateFn gFin DefM'EntriesAt param (Array (entK /\ entV)) $-> param
+  :: forall @gFinP gFin param entK entV
+   . GStateFn gFinP gFin DefM'EntriesAt param (Array (entK /\ entV)) $-> param
 entriesAt = gStateInstFn'call @gFin @DefM'EntriesAt
 
 entries
-  :: forall @gFin entK entV
-   . GStateFn gFin DefM'EntriesAt IdentP'Hole (Array (entK /\ entV)) T'id
-entries = entriesAt @gFin _0
+  :: forall @gFinP gFin entK entV
+   . GStateFn gFinP gFin DefM'EntriesAt IdentP'Hole (Array (entK /\ entV)) T'id
+entries = entriesAt @gFinP _0
 
 keysAt
-  :: forall @gFin param entK entV acc m mRes finalRes
-   . DefG'StateInstFn gFin DefM'EntriesAt param m acc (Array (entK /\ entV))
+  :: forall @gFinP gFinType gFin param entK entV acc m mRes finalRes
+   . GStateFinTypeFromM m gFinType
+  => GStateFinMk gFinP gFinType gFin
+  => DefG'StateInstFn gFin DefM'EntriesAt param m acc (Array (entK /\ entV))
   => DefG'StateMPure gFin (Array entK) m mRes
   => DefG'StateMCompleter gFin acc mRes m finalRes
   => param
@@ -365,17 +463,21 @@ keysAt k = gStateM'complete @gFin @acc @mRes do
   gStateInstFn'cont @gFin @DefM'EntriesAt k $ map fst >>> gStateM'pure @gFin
 
 keys
-  :: forall @gFin entK entV acc m mRes finalRes
-   . DefG'StateInstFn gFin DefM'EntriesAt IdentP'Hole m acc
+  :: forall @gFinP gFinType gFin entK entV acc m mRes finalRes
+   . GStateFinTypeFromM m gFinType
+  => GStateFinMk gFinP gFinType gFin
+  => DefG'StateInstFn gFin DefM'EntriesAt IdentP'Hole m acc
        (Array (entK /\ entV))
   => DefG'StateMPure gFin (Array entK) m mRes
   => DefG'StateMCompleter gFin acc mRes m finalRes
   => m finalRes
-keys = keysAt @gFin _0
+keys = keysAt @gFinP _0
 
 valsAt
-  :: forall @gFin param entK entV acc m mRes finalRes
-   . DefG'StateInstFn gFin DefM'EntriesAt param m acc (Array (entK /\ entV))
+  :: forall @gFinP gFinType gFin param entK entV acc m mRes finalRes
+   . GStateFinTypeFromM m gFinType
+  => GStateFinMk gFinP gFinType gFin
+  => DefG'StateInstFn gFin DefM'EntriesAt param m acc (Array (entK /\ entV))
   => DefG'StateMPure gFin (Array entV) m mRes
   => DefG'StateMCompleter gFin acc mRes m finalRes
   => param
@@ -384,84 +486,200 @@ valsAt k = gStateM'complete @gFin @acc @mRes do
   gStateInstFn'cont @gFin @DefM'EntriesAt k $ map snd >>> gStateM'pure @gFin
 
 vals
-  :: forall @gFin entK entV acc m mRes finalRes
-   . DefG'StateInstFn gFin DefM'EntriesAt IdentP'Hole m acc
+  :: forall @gFinP gFinType gFin entK entV acc m mRes finalRes
+   . GStateFinTypeFromM m gFinType
+  => GStateFinMk gFinP gFinType gFin
+  => DefG'StateInstFn gFin DefM'EntriesAt IdentP'Hole m acc
        (Array (entK /\ entV))
   => DefG'StateMPure gFin (Array entV) m mRes
   => DefG'StateMCompleter gFin acc mRes m finalRes
   => m finalRes
-vals = valsAt @gFin _0
+vals = valsAt @gFinP _0
 
 ----------------------
 
 headEntriesAt
-  :: forall @gFin param headK headE
-   . GStateFn gFin DefM'HeadEntriesAt param (Array (headK /\ Array headE))
+  :: forall @gFinP gFin param headK headE
+   . GStateFn gFinP gFin DefM'HeadEntriesAt param (Array (headK /\ Array headE))
        $-> param
 headEntriesAt = gStateInstFn'call @gFin @DefM'HeadEntriesAt
 
 headEntries
-  :: forall @gFin headK headE
-   . GStateFn gFin DefM'HeadEntriesAt IdentP'Hole (Array (headK /\ Array headE))
+  :: forall @gFinP gFin headK headE
+   . GStateFn gFinP gFin DefM'HeadEntriesAt IdentP'Hole
+       (Array (headK /\ Array headE))
        T'id
-headEntries = headEntriesAt @gFin _0
+headEntries = headEntriesAt @gFinP _0
 
 ----------------------
 
 headKeysAt
-  :: forall @gFin param headK
-   . GStateFn gFin DefM'HeadKeysAt param (Array headK) $-> param
+  :: forall @gFinP gFin param headK
+   . GStateFn gFinP gFin DefM'HeadKeysAt param (Array headK) $-> param
 headKeysAt = gStateInstFn'call @gFin @DefM'HeadKeysAt
 
 headKeys
-  :: forall @gFin headK
-   . GStateFn gFin DefM'HeadKeysAt IdentP'Hole (Array headK) T'id
-headKeys = headKeysAt @gFin _0
+  :: forall @gFinP gFin headK
+   . GStateFn gFinP gFin DefM'HeadKeysAt IdentP'Hole (Array headK) T'id
+headKeys = headKeysAt @gFinP _0
 
 ----------------------
 
-sizeAt :: forall @gFin param. GStateFn gFin DefM'SizeAt param Int $-> param
+sizeAt
+  :: forall @gFinP gFin param
+   . GStateFn gFinP gFin DefM'SizeAt param Int $-> param
 sizeAt = gStateInstFn'call @gFin @DefM'SizeAt
 
-size :: forall @gFin. GStateFn gFin DefM'SizeAt IdentP'Hole Int T'id
-size = sizeAt @gFin _0
+size :: forall @gFinP gFin. GStateFn gFinP gFin DefM'SizeAt IdentP'Hole Int T'id
+size = sizeAt @gFinP _0
 
 ----------------------
 
 headSizeAt
-  :: forall @gFin param. GStateFn gFin DefM'HeadSizeAt param Int $-> param
+  :: forall @gFinP gFin param
+   . GStateFn gFinP gFin DefM'HeadSizeAt param Int $-> param
 headSizeAt = gStateInstFn'call @gFin @DefM'HeadSizeAt
 
-headSize :: forall @gFin. GStateFn gFin DefM'HeadSizeAt IdentP'Hole Int T'id
-headSize = headSizeAt @gFin _0
+headSize
+  :: forall @gFinP gFin
+   . GStateFn gFinP gFin DefM'HeadSizeAt IdentP'Hole Int T'id
+headSize = headSizeAt @gFinP _0
 
 ----------------------
 
-type T'altering gFin mkArg2 =
-  forall (acc1 :: Type) (acc2 :: Type) (acc3 :: Type) k v m mRes res
-   . DefG'StateInstFn gFin DefM'Lookup k m acc1 (Maybe v)
+type T'mapSelfing gFinP gFin vIn vOut useMFinalRes =
+  forall gFinType (acc :: Type) m mRes res
+   . GStateFinTypeFromM m gFinType
+  => GStateFinMk gFinP gFinType gFin
+  => DefG'StateInstFn gFin DefP'Self Unit m acc vIn
+  => DefG'StateMPure gFin vOut m mRes
+  => DefG'StateMCompleter gFin GStateAccessReadOnly mRes m res
+  => useMFinalRes (m res)
+
+mapSelf
+  :: forall @gFinP @gFin @vIn @vOut
+   . T'mapSelfing gFinP gFin vIn vOut $-> (vIn -> vOut)
+mapSelf f = gStateM'complete @gFin @GStateAccessReadOnly do
+  gStateInstFn'cont @gFin @DefP'Self unit $ f >>> gStateM'pure @gFin
+
+view
+  :: forall @gFinP gFin vIn @vOut
+   . T'mapSelfing gFinP gFin vIn vOut $-> Optic' (Forget vOut) vIn vOut
+view l = mapSelf @gFinP (Lens.view l)
+
+view'
+  :: forall @bSym bSymLns @gFinP gFin vIn vOut
+   . ConstructBarlow'Get' bSym bSymLns vIn vOut
+  => T'mapSelfing gFinP gFin vIn vOut T'id
+view' = view @gFinP @vOut (barlow @bSym)
+
+preview
+  :: forall @gFinP gFin vIn @vOut
+   . T'mapSelfing gFinP gFin vIn (Maybe vOut)
+       $-> Optic' (Forget (First vOut)) vIn vOut
+preview l = mapSelf @gFinP (Lens.preview l)
+
+preview'
+  :: forall @bSym bSymLns @gFinP gFin vIn @vOut
+   . ConstructBarlow'MayGet' bSym bSymLns vIn vOut
+  => T'mapSelfing gFinP gFin vIn (Maybe vOut) T'id
+preview' = preview @gFinP @vOut (barlow @bSym)
+
+toArrayOf
+  :: forall @gFinP gFin vIn @vOut
+   . T'mapSelfing gFinP gFin vIn (Array vOut)
+       $-> Optic' (Forget (Endo Function (List vOut))) vIn vOut
+toArrayOf l = mapSelf @gFinP (Lens.toArrayOf l)
+
+toArrayOf'
+  :: forall @bSym bSymLns @gFinP gFin vIn @vOut
+   . ConstructBarlow'ArrGet' bSym bSymLns vIn vOut
+  => T'mapSelfing gFinP gFin vIn (Array vOut) T'id
+toArrayOf' = toArrayOf @gFinP @vOut (barlow @bSym)
+
+----------------------
+
+type T'updating :: forall k. k -> Type -> Type -> (Type -> Type) -> Type
+type T'updating gFinP gFin v useMFinalRes =
+  forall gFinType (acc1 :: Type) (acc2 :: Type) m mRes res
+   . GStateFinTypeFromM m gFinType
+  => GStateFinMk gFinP gFinType gFin
+  => DefG'StateInstFn gFin DefP'Self Unit m acc1 v
+  => DefG'StateInstFn gFin DefM'Assign v m acc2 Unit
+  => DefG'StateMPure gFin Unit m mRes
+  => DefG'StateMCompleter gFin GStateAccessFull mRes m res
+  => useMFinalRes (m res)
+
+update :: forall @gFinP gFin v. T'updating gFinP gFin v $-> (v -> v)
+update f = gStateM'complete @gFin @GStateAccessFull do
+  gStateInstFn'cont @gFin @DefP'Self unit $ f >>> \v ->
+    gStateInstFn'cont @gFin @DefM'Assign v (gStateM'pure @gFin)
+
+set
+  :: forall @gFinP gFin @v subv
+   . T'updating gFinP gFin v $ Optic' Function v subv :&-> subv
+set l subv = update @gFinP (Lens.set l subv)
+
+set'
+  :: forall @bSym bSymLns @gFinP gFin @v subv
+   . ConstructBarlow'Set' bSym bSymLns v subv
+  => T'updating gFinP gFin v $-> subv
+set' = set @gFinP @v (barlow @bSym)
+
+setPure
+  :: forall @gFinP gFin @v ap subv
+   . Applicative ap
+  => T'updating gFinP gFin v $ Optic' Function v (ap subv) :&-> subv
+setPure l subv = update @gFinP (Lens.set l (pure subv))
+
+setPure'
+  :: forall @bSym bSymLns @gFinP gFin @v ap subv
+   . Applicative ap
+  => ConstructBarlow'Set' bSym bSymLns v (ap subv)
+  => T'updating gFinP gFin v $-> subv
+setPure' = setPure @gFinP @v (barlow @bSym)
+
+over
+  :: forall @gFinP gFin @v subv
+   . T'updating gFinP gFin v $ Optic' Function v subv :&-> (subv -> subv)
+over l f = update @gFinP (Lens.over l f)
+
+over'
+  :: forall @bSym bSymLns @gFinP gFin @v subv
+   . ConstructBarlow'Set' bSym bSymLns v subv
+  => T'updating gFinP gFin v $-> (subv -> subv)
+over' = over @gFinP @v (barlow @bSym)
+
+----------------------
+
+type T'altering :: forall k1. k1 -> Type -> (Type -> Type) -> Type
+type T'altering gFinP gFin mkArg2 =
+  forall gFinType (acc1 :: Type) (acc2 :: Type) (acc3 :: Type) k v m mRes res
+   . GStateFinTypeFromM m gFinType
+  => GStateFinMk gFinP gFinType gFin
+  => DefG'StateInstFn gFin DefM'Lookup k m acc1 (Maybe v)
   => DefG'StateInstFn gFin DefM'Insert (k /\ v) m acc2 Unit
   => DefG'StateInstFn gFin DefM'Delete k m acc3 Unit
   => DefG'StateMPure gFin Unit m mRes
   => DefG'StateMCompleter gFin GStateAccessFull mRes m res
-  => (k -> (mkArg2 v) -> m res)
+  => (k -> mkArg2 v -> m res)
 
 type T'mkAlteringArg2'alter v = Maybe v -> Maybe v
 
-alter :: forall @gFin. T'altering gFin T'mkAlteringArg2'alter
+alter :: forall @gFinP gFin. T'altering gFinP gFin T'mkAlteringArg2'alter
 alter k f = gStateM'complete @gFin @GStateAccessFull do
   let mPure = gStateM'pure @gFin
   let del = gStateInstFn'cont @gFin @DefM'Delete k mPure
   let ins v = gStateInstFn'cont @gFin @DefM'Insert (k /\ v) mPure
-  gStateInstFn'cont @gFin @DefM'Lookup k $ f >>> may'_ (lz \_ -> del) ins
+  gStateInstFn'cont @gFin @DefM'Lookup k $ f >>> may'_ del ins
 
-replace :: forall @gFin. T'altering gFin T'id
-replace k v = alter @gFin k $ map $ const v
+replace :: forall @gFinP gFin. T'altering gFinP gFin T'id
+replace k v = alter @gFinP k $ map $ const v
 
-type T'mkAlteringArg2'modify v = v -> v
+type T'idFn v = v -> v
 
-modify :: forall @gFin. T'altering gFin T'mkAlteringArg2'modify
-modify k f = alter @gFin k $ map f
+modify :: forall @gFinP gFin. T'altering gFinP gFin T'idFn
+modify k f = alter @gFinP k $ map f
 
 ----------------------------------------------
 
