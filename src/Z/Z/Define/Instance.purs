@@ -10,6 +10,7 @@ module Z.Z.Define.Instance
   , DefL'HeadKeysAt
   , DefL'HeadSizeAt
   , DefL'Insert
+  , DefL'InstFn
   , DefL'Lookup
   , DefL'Method
   , DefL'Property
@@ -49,10 +50,9 @@ module Z.Z.Define.Instance
 
 import Prelude
 
-import Data.Identity (Identity)
 import Data.Maybe (Maybe(..))
-import Data.Newtype (unwrap)
 import Z.Z.Core (arr'filter, arr'size, may'filter)
+import Z.Z.Define.Core (class Define)
 import Z.Z.Define.Default (class Def'Default, defDefault)
 import Z.Z.Id (IdentP'Hole)
 import Z.Z.It (Iterator, it'filter)
@@ -115,6 +115,13 @@ instCall
   -> value
   -> result
 instCall = instFn @tag @value
+
+foreign import data DefL'InstFn :: forall k. k -> Type -> Type -> Type
+
+instance
+  InstFn tag value param result =>
+  Define (DefL'InstFn tag value param) (param -> value -> result) where
+  defAt = instFn @tag @value
 
 ------------------------------------------------------------------
 

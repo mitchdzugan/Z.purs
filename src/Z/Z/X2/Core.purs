@@ -37,7 +37,6 @@ module Z.Z.X2.Core
   , class XInstFn
   , class XMethod
   , class XMk
-  , class XProperty
   , class XSym
   , cloneMImpl
   , freezeMImpl
@@ -50,8 +49,8 @@ module Z.Z.X2.Core
   , xExec
   , xExec_
   , xFreezableImpl
+  , xFreeze
   , xFreezeImpl
-  , xGet
   , xInstFn
   , xMkImpl
   , xRun
@@ -182,6 +181,8 @@ newtype XAt p = XAt (Proxy p)
 instance XSym (XAt p) p
 else instance XSym p p
 
+class ConsXSym
+  :: forall k1 k2. k1 -> Symbol -> k2 -> Row k2 -> Row k2 -> Constraint
 class (XSym p psym, ConsSymbol psym v x' x) <= ConsXSym p psym v x' x
 
 instance (XSym p psym, ConsSymbol psym v x' x) => ConsXSym p psym v x' x
@@ -206,6 +207,7 @@ else instance
   xConsableEval param m =
     unsafeRunEffM (xMkImpl @v param) >>= \v -> ctxR'runAt @p v m
 
+type T'xEval :: forall k1 k2. (Type -> Type -> Type) -> k2 -> k1 -> Type
 type T'xEval finT v p =
   forall x' x param a
    . XConsable p v x' x param
@@ -298,6 +300,7 @@ type T'useDefault param res = Def'Default param => res
 
 -------
 
+class XFreezable :: forall k. k -> Row Type -> Type -> Constraint
 class XFreezable xkspec x frozen | xkspec x -> frozen where
   xFreezableImpl :: RunFn x frozen T'id
 
@@ -328,6 +331,14 @@ xRun param m = xEval @p @v param $ m >>= \a -> xFreezableImpl @p <#> (/\) a
 xRun_ :: forall @p @v. T'xRun T'useDefault v p
 xRun_ = xRun @p @v defDefault
 
+xFreeze
+  :: forall rt @p plns x @value frozen
+   . ConstructBarlow'Get' p plns (Record x) value
+  => XFreeze value frozen
+  => RunRt rt x
+  => Run' rt x frozen
+xFreeze = ctxR'askAtB @p <#> xFreezeImpl @value <#> unsafePerformEffect
+
 -------
 
 type T'xExec :: forall k. (Type -> Type -> Type) -> Type -> k -> Type
@@ -356,20 +367,6 @@ instance
   XMethod p tag x param result where
   xCall param =
     ctxR'askAtB @p @value <#> \v -> unsafePerformEffect (xInstFn @tag param v)
-
-class XProperty
-  :: forall k1 k2. k1 -> k2 -> Row Type -> Type -> Constraint
-class XProperty p tag x result | p tag x -> result where
-  xGet :: RunFn x result T'id
-
-instance
-  ( XInstFn tag value param result
-  , Def'Default param
-  , ConstructBarlow'Get' p plns (Record x) value
-  ) =>
-  XProperty p tag x result where
-  xGet = ctxR'askAtB @p @value <#> \v ->
-    unsafePerformEffect $ xInstFn @tag (defDefault @param) v
 
 -----------------------------------------
 

@@ -78,18 +78,14 @@ module Z.Z.Define.Generic
 
 import Prelude
 
-import Data.Lens (Forget, Optic, Optic')
 import Data.Lens as Lens
 import Data.List (List)
 import Data.Maybe (Maybe, isJust)
 import Data.Monoid.Endo (Endo)
 import Data.Tuple (curry, fst, snd, uncurry)
 import Data.Tuple.Nested (type (/\), (/\))
-import Effect.Unsafe (unsafePerformEffect)
-import Type.Proxy (Proxy)
 import Z.Z.Barlow
   ( class ConstructBarlow'ArrGet'
-  , class ConstructBarlow'Get
   , class ConstructBarlow'Get'
   , class ConstructBarlow'MayGet'
   , class ConstructBarlow'Set'
@@ -97,8 +93,7 @@ import Z.Z.Barlow
   , barlow
   )
 import Z.Z.Core
-  ( class AssumedLzTag
-  , class LazyVal
+  ( class LazyVal
   , type ($)
   , type ($->)
   , type (:&->)
@@ -130,15 +125,13 @@ import Z.Z.Define.Instance
   , instFn
   )
 import Z.Z.Id (IdentP'Hole, _0)
-import Z.Z.Run2 (class RunRt, Run', ctxR'askAtB)
+import Z.Z.Run2 (class RunRt, Run')
 import Z.Z.X2.Export
   ( class XFreeze
   , class XMethod
-  , class XProperty
   , XAt
   , xCall
-  , xFreezeImpl
-  , xGet
+  , xFreeze
   )
 
 foreign import data GStateAccessReadOnly :: Type
@@ -230,8 +223,7 @@ instance
     (Run' rt x)
     GStateAccessReadOnly
     frozen where
-  gStateInstFn'cont _ useResult =
-    ctxR'askAtB @p <#> xFreezeImpl @value <#> unsafePerformEffect >>= useResult
+  gStateInstFn'cont _ useResult = xFreeze @p @value >>= useResult
 else instance
   ( XMethod p (DefL'Method method) x param result
   , RunRt rt x
@@ -245,7 +237,7 @@ else instance
   gStateInstFn'cont param useResult =
     xCall @p @(DefL'Method method) param >>= useResult
 else instance
-  ( XProperty p (DefL'Property property) x result
+  ( XMethod p (DefL'Property property) x Unit result
   , RunRt rt x
   ) =>
   DefG'StateInstFn (XAt p)
@@ -255,7 +247,7 @@ else instance
     GStateAccessFull
     result where
   gStateInstFn'cont _ useResult =
-    xGet @p @(DefL'Property property) >>= useResult
+    xCall @p @(DefL'Property property) unit >>= useResult
 else instance
   DefG'StateInstFn value
     (DefL'Property DefL'Self)
@@ -563,6 +555,8 @@ headSize = headSizeAt @gFinP _0
 
 ----------------------
 
+type T'mapSelfing
+  :: forall k. k -> Type -> Type -> Type -> (Type -> Type) -> Type
 type T'mapSelfing gFinP gFin vIn vOut useMFinalRes =
   forall gFinType (acc :: Type) m mRes res
    . GStateFinTypeFromM m gFinType
@@ -580,7 +574,7 @@ mapSelf f = gStateM'complete @gFin @GStateAccessReadOnly do
 
 view
   :: forall @gFinP gFin vIn @vOut
-   . T'mapSelfing gFinP gFin vIn vOut $-> Optic' (Forget vOut) vIn vOut
+   . T'mapSelfing gFinP gFin vIn vOut $-> Lens.Fold' vOut vIn vOut
 view l = mapSelf @gFinP (Lens.view l)
 
 view'
@@ -592,7 +586,7 @@ view' = view @gFinP @vOut (barlow @bSym)
 preview
   :: forall @gFinP gFin vIn @vOut
    . T'mapSelfing gFinP gFin vIn (Maybe vOut)
-       $-> Optic' (Forget (First vOut)) vIn vOut
+       $-> Lens.Fold' (First vOut) vIn vOut
 preview l = mapSelf @gFinP (Lens.preview l)
 
 preview'
@@ -604,7 +598,7 @@ preview' = preview @gFinP @vOut (barlow @bSym)
 toArrayOf
   :: forall @gFinP gFin vIn @vOut
    . T'mapSelfing gFinP gFin vIn (Array vOut)
-       $-> Optic' (Forget (Endo Function (List vOut))) vIn vOut
+       $-> Lens.Fold' (Endo Function (List vOut)) vIn vOut
 toArrayOf l = mapSelf @gFinP (Lens.toArrayOf l)
 
 toArrayOf'
@@ -633,7 +627,7 @@ update f = gStateM'complete @gFin @GStateAccessFull do
 
 set
   :: forall @gFinP gFin @v subv
-   . T'updating gFinP gFin v $ Optic' Function v subv :&-> subv
+   . T'updating gFinP gFin v $ Lens.Optic' Function v subv :&-> subv
 set l subv = update @gFinP (Lens.set l subv)
 
 set'
@@ -645,7 +639,7 @@ set' = set @gFinP @v (barlow @bSym)
 setPure
   :: forall @gFinP gFin @v ap subv
    . Applicative ap
-  => T'updating gFinP gFin v $ Optic' Function v (ap subv) :&-> subv
+  => T'updating gFinP gFin v $ Lens.Optic' Function v (ap subv) :&-> subv
 setPure l subv = update @gFinP (Lens.set l (pure subv))
 
 setPure'
@@ -657,7 +651,7 @@ setPure' = setPure @gFinP @v (barlow @bSym)
 
 over
   :: forall @gFinP gFin @v subv
-   . T'updating gFinP gFin v $ Optic' Function v subv :&-> (subv -> subv)
+   . T'updating gFinP gFin v $ Lens.Optic' Function v subv :&-> (subv -> subv)
 over l f = update @gFinP (Lens.over l f)
 
 over'

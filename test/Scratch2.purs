@@ -6,6 +6,7 @@ import Data.Lens (to)
 import Debug (traceM)
 import Record (union)
 import Z.Z.Core (class SymbolEquals)
+import Z.Z.Define.Core (defintion'uuid)
 import Z.Z.Define.Generic
   ( X
   , X_
@@ -17,8 +18,17 @@ import Z.Z.Define.Generic
   , update
   , view'
   )
+import Z.Z.Define.Instance
+  ( DefL'InstFn
+  , DefM'ClearAt
+  , DefM'Filter
+  , DefM'Insert
+  , DefM'Lookup
+  , DefM'SizeAt
+  )
 import Z.Z.Eff.Dict (Dict, XDict, dict'collect)
 import Z.Z.Eff.Ref (XRef)
+import Z.Z.Id (IdentP'Hole)
 import Z.Z.Record (rec'complete)
 import Z.Z.Run2
   ( RunA
@@ -78,7 +88,10 @@ main = do
       aVal <- ctxR'askAt @"a" <#> (+) v
       traceM { aVal }
   async'run_ $ ctxA'run do
-    traceM "ASYNC"
+    traceM ".............................................."
+    traceM ".............................................."
+    traceM "... ASYNC ...................................."
+    traceM ".............................................."
     nextRes <- mapL ((<>) "...") <$> xTry @X_ @String do _xThrow @X_ "asdfasdf"
     traceM { nextRes }
     ctxR'runAt @"a" 123 do
@@ -139,6 +152,16 @@ main = do
   traceM $ update inc 9999991
   traceM $ union { c: 1, d: 1, e: 1 } $ union { b: 2, c: 2, d: 2 }
     { a: 3, b: 3, c: 3 }
+  traceM "... UUIDs ...................................."
+  traceM $ defintion'uuid @(IFn DefM'Insert (Dict Int String) (Int /\ String))
+  traceM $ defintion'uuid @(IFn DefM'Insert (Dict Int Int) (Int /\ Int))
+  traceM $ defintion'uuid @(IFn DefM'Insert (Dict Int String) (Int /\ String))
+  traceM $ defintion'uuid @(IFn DefM'Lookup (Dict Int String) Int)
+  traceM $ defintion'uuid @(IFn DefM'SizeAt (Dict Int String) IdentP'Hole)
+  traceM $ defintion'uuid @(IFn DefM'SizeAt (Array String) IdentP'Hole)
+  traceM $ defintion'uuid @(IFn DefM'SizeAt (Maybe String) IdentP'Hole)
+
+type IFn = DefL'InstFn
 
 traceThing :: forall m. Monad m => { a :: Int, b :: String } -> m Unit
 traceThing = traceM

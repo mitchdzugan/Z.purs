@@ -14,7 +14,6 @@ import Z.Z.X2.Core
   , class XInstFn
   , class XMethod
   , class XMk
-  , class XProperty
   , class XSym
   , EffReader
   , EffReader'R
@@ -38,8 +37,7 @@ import Z.Z.X2.Core
   , xEval_
   , xExec
   , xExec_
-  , xFreezeImpl
-  , xGet
+  , xFreeze
   , xInstFn
   , xRun
   , xRunR
