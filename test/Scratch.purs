@@ -24,7 +24,6 @@ import Z.Z.Define.Generic
   , sizeAt
   , valsAt
   )
-import Z.Z.Define.X.Index (xEval_, xExec)
 import Z.Z.Eff.Dict (XDict, dict'collect)
 import Z.Z.Eff.Ref (XRef, XRef'W)
 import Z.Z.HashMap (hm2d'collect)
@@ -38,6 +37,7 @@ import Z.Z.ThenableR2
   , thenableR'ask
   , thenableR'runAsync
   )
+import Z.Z.X2.Export (xEval_, xExec)
 
 {-
 runMain :: Future (Either String (Array Int))

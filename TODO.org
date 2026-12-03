@@ -1,0 +1,5 @@
+⊙ Stuff to clean up
+- [ ] TODO Read/Write stuff
+  - [ ] TODO determine method/getter Read/Write access by class constraint on the definition
+  - [ ] TODO Automatically determine on Def'RW(Method/Property) instances
+  - [ ] TODO Automatically determine GStatePure access levels

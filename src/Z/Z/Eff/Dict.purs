@@ -5,8 +5,8 @@ module Z.Z.Eff.Dict
   , DictStage'Eff
   , Eff'Dict
   , Eff'Writer(..)
-  , RDict
-  , RWriter
+  , XXDict
+  , XXWriter
   , XDict
   , XWriter
   , dict'collect
@@ -39,6 +39,7 @@ import Z.Z.Define.Instance
   , class Def'RWMethod
   , class Def'RWProperty
   , DefL'AddAt
+  , DefL'Assign
   , DefL'ClearAt
   , DefL'ConsAt
   , DefL'Delete
@@ -53,15 +54,6 @@ import Z.Z.Define.Instance
   , DefL'SizeAt
   , instRWCallImpl
   , instRWGetImpl
-  )
-import Z.Z.Define.X.Index
-  ( class Def'FreezeM
-  , class Def'MkM
-  , class RWTag'CanRead
-  , class RWTag'CanWrite
-  , DefL'Assign
-  , EffReader'RW
-  , RWTag'R
   )
 import Z.Z.Id
   ( class IdentP
@@ -93,6 +85,15 @@ import Z.Z.It
   )
 import Z.Z.Json.Decode (class XDecodeJson, xDecodeJson)
 import Z.Z.Util (arr'first)
+import Z.Z.X2.Export
+  ( class Def'FreezeM
+  , class Def'MkM
+  , class RWTag'CanRead
+  , class RWTag'CanWrite
+  , EffReader'RW
+  , RWTag'R
+  , XXType
+  )
 
 toInternal :: forall k. IdentP k => k -> Array { s :: String, k :: JsAny }
 toInternal k = identP'els @k k <#> \i -> { s: ident'key i, k: id'jsVal i }
@@ -374,8 +375,8 @@ type Eff'Dict = Dict'T DictStage'Eff
 type XDict :: Type -> Type -> Type
 type XDict k v = EffReader'RW (Eff'Dict k v)
 
-type RDict :: forall k1. (Type -> Type -> Type -> k1) -> Type -> Type -> k1
-type RDict tsel k v = tsel (Array (k /\ v)) (XDict k v) (Dict k v)
+type XXDict :: Type -> Type -> XXType
+type XXDict k v fx = fx (Array (k /\ v)) (XDict k v) (Dict k v)
 
 type Dict = Dict'T DictStage'Const
 
@@ -497,8 +498,8 @@ newtype Eff'Writer w = Eff'Writer (Eff'Dict Int w)
 type XWriter :: Type -> Type
 type XWriter w = EffReader'RW (Eff'Writer w)
 
-type RWriter :: forall k. (Type -> Type -> Type -> k) -> Type -> k
-type RWriter tsel w = tsel Unit (XWriter w) w
+type XXWriter :: Type -> XXType
+type XXWriter w fx = fx Unit (XWriter w) w
 
 derive instance Newtype (Eff'Writer w) _
 

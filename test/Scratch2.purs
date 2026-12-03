@@ -4,6 +4,8 @@ import Node.Z.Prelude
 
 import Data.Lens (to)
 import Debug (traceM)
+import Record (union)
+import Z.Z.Core (class SymbolEquals)
 import Z.Z.Define.Generic
   ( X
   , X_
@@ -15,7 +17,6 @@ import Z.Z.Define.Generic
   , update
   , view'
   )
-import Z.Z.Define.X.Index (xEval, xEval_, xRunR, xThrow, xThrow_, xTry)
 import Z.Z.Eff.Dict (Dict, XDict, dict'collect)
 import Z.Z.Eff.Ref (XRef)
 import Z.Z.Record (rec'complete)
@@ -28,6 +29,7 @@ import Z.Z.Run2
   , ctxE'runAt
   , ctxR'askAt
   , ctxR'runAt
+  , ctxR'runMerged
   , ctxS'run
   )
 import Z.Z.ThenableR2
@@ -36,6 +38,17 @@ import Z.Z.ThenableR2
   , thenableR'runAsync
   , thenableR'sync
   , thenableR'try
+  )
+import Z.Z.X2.Export
+  ( _xThrow
+  , xEval
+  , xEval_
+  , xExec
+  , xRun
+  , xRunR
+  , xRunRMerged
+  , xThrow
+  , xTry
   )
 
 main :: Effect Unit
@@ -66,14 +79,14 @@ main = do
       traceM { aVal }
   async'run_ $ ctxA'run do
     traceM "ASYNC"
-    nextRes <- mapL ((<>) "...") <$> xTry @X_ @String do xThrow_ @X_ "asdfasdf"
+    nextRes <- mapL ((<>) "...") <$> xTry @X_ @String do _xThrow @X_ "asdfasdf"
     traceM { nextRes }
     ctxR'runAt @"a" 123 do
       v <- ctx'expandSync (pure 1 :: RunS () Int)
       aVal <- ctxR'askAt @"a" <#> (+) v
       traceM { aVal }
     triedV <- ctxE'runAt @"e" @Int do
-      xThrow_ @"e" 213123
+      _xThrow @"e" 213123
       pure "lololo"
     traceM { triedV }
   traceThing $ rec'complete {}
@@ -81,17 +94,25 @@ main = do
   traceM $ lookup "sdf" $ alter "sdf" (\_ -> Just 346) (dict'collect [])
   traceM $ dict'collect [] # lookup ""
   pure $ ctxS'run do
-    xEval @"s" @(XRef { a :: Int }) { a: 4444 } do
-      xRunR @"r" { a: 55555 } do
-        traceM "... Generics ...................................."
-        r <- self @"r"
-        s <- self @"s"
-        traceM { r, s }
-        over' @"a" @"s" inc
-        ra <- view' @"a" @"r"
-        sa <- view' @"a" @"s"
-        traceM { ra, sa }
-        traceM "^^^ Generics ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+    let initials = { s: { a: 4444 }, r: { a: 55555 } }
+    xRes <- xExec @{ s :: XRef { a :: Int }, r :: { a :: Int } } initials do
+      traceM "... Generics ...................................."
+      r <- self @"r"
+      s <- self @"s"
+      traceM { r, s }
+      over' @"a" @"s" inc
+      ra <- view' @"a" @"r"
+      sa <- view' @"a" @"s"
+      traceM { ra, sa }
+      xRunRMerged { r: "Hello", q: "q" } do
+        r' <- self @"r"
+        s' <- self @"s"
+        traceM { r', s' }
+      r'' <- self @"r"
+      s'' <- self @"s"
+      traceM { r'', s'' }
+      traceM "^^^ Generics ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+    traceM { xRes }
     xEval @X_ @(XRef Int) 42068 do
       update @X_ inc
       updated <- self @X_
@@ -116,6 +137,8 @@ main = do
   traceM $ over' @"a" inc $ assign { a: 267 } { a: 23 }
   traceM $ view' @"a" { a: 23 }
   traceM $ update inc 9999991
+  traceM $ union { c: 1, d: 1, e: 1 } $ union { b: 2, c: 2, d: 2 }
+    { a: 3, b: 3, c: 3 }
 
 traceThing :: forall m. Monad m => { a :: Int, b :: String } -> m Unit
 traceThing = traceM

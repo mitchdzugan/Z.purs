@@ -1,5 +1,6 @@
 module Z.Z.Define.Instance
   ( DefL'AddAt
+  , DefL'Assign
   , DefL'ClearAt
   , DefL'ConsAt
   , DefL'Delete
@@ -16,6 +17,7 @@ module Z.Z.Define.Instance
   , DefL'Self
   , DefL'SizeAt
   , DefM'AddAt
+  , DefM'Assign
   , DefM'ClearAt
   , DefM'ConsAt
   , DefM'Delete
@@ -215,7 +217,10 @@ type DefM'HeadSizeAt = DefL'Method DefL'HeadSizeAt
 
 foreign import data DefL'Self :: Type
 
-instance Def'Property DefL'Self (Identity v) v where
-  instGetImpl = unwrap
-
 type DefP'Self = DefL'Property DefL'Self
+
+-----------------------------------------
+
+foreign import data DefL'Assign :: Type
+
+type DefM'Assign = DefL'Method DefL'Assign

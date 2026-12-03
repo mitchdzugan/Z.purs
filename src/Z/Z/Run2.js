@@ -29,24 +29,35 @@ export const js_ctx_clone = (cloners) => (ctx) => {
   };
 };
 
-export const js_ctx_initReaderAt = (ctx) => (k) => (v) => (m) => {
-  const cs = ctx.s;
-  const c = cs.c + 1;
-  const cv = ctx.x[k];
-  const ch = ctx.h[k];
-  ctx.h[k] = { c, v: cv, w: ch };
-  ctx.x[k] = v;
-  ctx.s = { c, k, w: cs };
+export const js_ctx_stackSize = (ctx) => ctx.s.c;
+
+export const js_ctx_initReaderAt = (ctx) => (ctxPartial) => (m) => {
+  for (const k in ctxPartial) {
+    const v = ctxPartial[k];
+    const cs = ctx.s;
+    // console.log("AddR :: [", ctx.s.c, "] :: [", k, "]");
+    const c = cs.c + 1;
+    const cv = ctx.x[k];
+    const ch = ctx.h[k];
+    ctx.h[k] = { c, v: cv, w: ch };
+    ctx.x[k] = v;
+    ctx.s = { c, k, w: cs };
+  }
   return m;
 };
 
-export const js_ctx_completeReaderAt = (ctx) => (k) => (pureRes) => {
-  ctx.s = ctx.s.w;
-  ctx.x[k] = ctx.h[k].v;
-  ctx.h[k] = ctx.h[k].w;
-  if (!ctx.h[k]) {
-    delete ctx.x[k];
-    delete ctx.h[k];
+export const js_ctx_completeReaderAt = (cLim) => (ctx) => (pureRes) => {
+  // console.log("PopR :: [", ctx.s.c, "] ::", { cLim });
+  while (ctx.s.c > cLim) {
+    // console.log("     :: [", ctx.s.c, "] :: [", ctx.s.k, "]");
+    const k = ctx.s.k;
+    ctx.s = ctx.s.w;
+    ctx.x[k] = ctx.h[k].v;
+    ctx.h[k] = ctx.h[k].w;
+    if (!ctx.h[k]) {
+      delete ctx.x[k];
+      delete ctx.h[k];
+    }
   }
   return pureRes;
 };

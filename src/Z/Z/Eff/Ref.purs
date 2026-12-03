@@ -2,6 +2,7 @@ module Z.Z.Eff.Ref
   ( Eff'Ref
   , XRef
   , XRef'W
+  , XXRef
   , eff'ref'get
   , eff'ref'new
   , eff'ref'set
@@ -10,15 +11,20 @@ module Z.Z.Eff.Ref
 import Prelude
 
 import Effect (Effect)
-import Z.Z.Define.Instance (class Def'RWMethod, class Def'RWProperty, DefL'Self)
-import Z.Z.Define.X.Index
+import Z.Z.Define.Instance
+  ( class Def'RWMethod
+  , class Def'RWProperty
+  , DefL'Assign
+  , DefL'Self
+  )
+import Z.Z.X2.Export
   ( class Def'FreezeM
   , class Def'MkM
   , class RWTag'CanRead
   , class RWTag'CanWrite
-  , DefL'Assign
   , EffReader'RW
   , EffReader'W
+  , XXType
   )
 
 foreign import data Eff'Ref :: forall k. k -> Type
@@ -52,8 +58,9 @@ instance
   Def'RWProperty rw DefL'Self (Eff'Ref a) (Effect a) where
   instRWGetImpl = js_ref_get
 
-type XRef :: Type -> Type
-type XRef a = EffReader'RW (Eff'Ref a)
+type XRef (a :: Type) = EffReader'RW (Eff'Ref a)
 
-type XRef'W :: Type -> Type
-type XRef'W a = EffReader'W (Eff'Ref a)
+type XRef'W (a :: Type) = EffReader'W (Eff'Ref a)
+
+type XXRef :: Type -> XXType
+type XXRef a fx = fx a (XRef a) a

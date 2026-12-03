@@ -24,6 +24,7 @@ module Z.Z.Run2
   , ctxR'askAtB
   , ctxR'askBy
   , ctxR'runAt
+  , ctxR'runMerged
   , ctxS'run
   , ctxS'runFrom
   ) where
@@ -34,8 +35,9 @@ import Control.Monad.Rec.Class (class MonadRec)
 import Data.Either (Either)
 import Data.Lens (Forget, view)
 import Data.Symbol (class IsSymbol, reflectSymbol)
+import Data.Tuple.Nested (type (/\), (/\))
 import Effect (Effect)
-import Foreign.Object (Object)
+import Foreign.Object (Object, singleton)
 import Prim.Row (class Union)
 import Record as Rec
 import Type.Equality (class TypeEquals)
@@ -132,6 +134,30 @@ ctxR'askAtB
   => Run' rt x v
 ctxR'askAtB = ctxR'askBy (view (barlow @p))
 
+foreign import data CtxPartial :: Type
+
+ctxPartialFromObj :: forall a. Object a -> CtxPartial
+ctxPartialFromObj = unsafeCoerce
+
+ctxPartialFromRec :: forall x. Record x -> CtxPartial
+ctxPartialFromRec = unsafeCoerce
+
+ctxPartialSingleton :: forall a. String -> a -> CtxPartial
+ctxPartialSingleton k v = ctxPartialFromObj (singleton k v)
+
+ctxRrunPartial
+  :: forall rt x' x a
+   . RunRt rt x
+  => RunRt rt x'
+  => CtxPartial
+  -> Run' rt x a
+  -> Run' rt x' a
+ctxRrunPartial xPartial m = do
+  ctx <- thenableR'ask
+  let cLim = js_ctx_stackSize ctx
+  res <- js_ctx_initReaderAt ctx xPartial m
+  js_ctx_completeReaderAt cLim ctx $ pure res
+
 ctxR'runAt
   :: forall @p rt v x' x a
    . ConsSymbol p v x' x
@@ -140,11 +166,17 @@ ctxR'runAt
   => v
   -> Run' rt x a
   -> Run' rt x' a
-ctxR'runAt v m = do
-  let k = reflectSymbol (Proxy @p)
-  ctx <- thenableR'ask
-  res <- js_ctx_initReaderAt ctx k v m
-  js_ctx_completeReaderAt ctx k $ pure res
+ctxR'runAt = ctxRrunPartial <<< ctxPartialSingleton (reflectSymbol (Proxy @p))
+
+ctxR'runMerged
+  :: forall rt xNew x' x a
+   . Union xNew x' x
+  => RunRt rt x
+  => RunRt rt x'
+  => Record xNew
+  -> Run' rt x a
+  -> Run' rt x' a
+ctxR'runMerged = ctxRrunPartial <<< ctxPartialFromRec
 
 ctxE'runAt
   :: forall @p @e rt x' x a
@@ -196,18 +228,19 @@ ctxA'adapt
   :: forall x x' a. (RunS x a -> RunS x' a) -> (RunA x a -> RunA x' a)
 ctxA'adapt = unsafeCoerce
 
+foreign import js_ctx_stackSize :: forall x. Ctx x -> Int
+
 foreign import js_ctx_initReaderAt
-  :: forall rt v x' x a
+  :: forall rt x' x a
    . Ctx x'
-  -> String
-  -> v
+  -> CtxPartial
   -> Run' rt x a
   -> Run' rt x' a
 
 foreign import js_ctx_completeReaderAt
   :: forall rt x a
-   . Ctx x
-  -> String
+   . Int
+  -> Ctx x
   -> Run' rt x a
   -> Run' rt x a
 

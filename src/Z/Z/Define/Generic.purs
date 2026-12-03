@@ -85,6 +85,7 @@ import Data.Maybe (Maybe, isJust)
 import Data.Monoid.Endo (Endo)
 import Data.Tuple (curry, fst, snd, uncurry)
 import Data.Tuple.Nested (type (/\), (/\))
+import Effect.Unsafe (unsafePerformEffect)
 import Type.Proxy (Proxy)
 import Z.Z.Barlow
   ( class ConstructBarlow'ArrGet'
@@ -107,10 +108,12 @@ import Z.Z.Core
   )
 import Z.Z.Define.Instance
   ( class InstFn
+  , DefL'Assign
   , DefL'Method
   , DefL'Property
   , DefL'Self
   , DefM'AddAt
+  , DefM'Assign
   , DefM'ClearAt
   , DefM'ConsAt
   , DefM'Delete
@@ -126,17 +129,17 @@ import Z.Z.Define.Instance
   , DefP'Self
   , instFn
   )
-import Z.Z.Define.X.Index
-  ( class XMethod
-  , class XProperty
-  , DefL'Assign
-  , DefM'Assign
-  , XAt
-  , xCall
-  , xGet
-  )
 import Z.Z.Id (IdentP'Hole, _0)
 import Z.Z.Run2 (class RunRt, Run', ctxR'askAtB)
+import Z.Z.X2.Export
+  ( class XFreeze
+  , class XMethod
+  , class XProperty
+  , XAt
+  , xCall
+  , xFreezeImpl
+  , xGet
+  )
 
 foreign import data GStateAccessReadOnly :: Type
 
@@ -217,6 +220,19 @@ type Xsc = XAt "_'x'shortcircuit"
 type X2d d1 d2 = XAt (d1 /\ d2)
 
 instance
+  ( ConstructBarlow'Get' p plns (Record x) value
+  , XFreeze value frozen
+  , RunRt rt x
+  ) =>
+  DefG'StateInstFn (XAt p)
+    (DefL'Property DefL'Self)
+    Unit
+    (Run' rt x)
+    GStateAccessReadOnly
+    frozen where
+  gStateInstFn'cont _ useResult =
+    ctxR'askAtB @p <#> xFreezeImpl @value <#> unsafePerformEffect >>= useResult
+else instance
   ( XMethod p (DefL'Method method) x param result
   , RunRt rt x
   ) =>

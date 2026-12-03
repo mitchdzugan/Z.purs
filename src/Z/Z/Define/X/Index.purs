@@ -1,7 +1,5 @@
 module Z.Z.Define.X.Index
-  ( DefL'Assign
-  , DefM'Assign
-  , EffReader'R
+  ( EffReader'R
   , EffReader'RW
   , EffReader'RWable
   , EffReader'W
@@ -11,9 +9,11 @@ module Z.Z.Define.X.Index
   , RWTag'W
   , RWableEffReader(..)
   , Rec''XClone
-  , Rec''XFreeze
+  , Rec''XFreezeEff
+  , Rec''XFreezeX
   , Rec''XMk
   , Run
+  , ShortcircuitVal(..)
   , T'useDefault
   , T'xConstErr
   , T'xEval
@@ -26,6 +26,7 @@ module Z.Z.Define.X.Index
   , T'xRunEffA
   , T'xRunEffPromise
   , T'xRunParser
+  , T'xRunR
   , T'xShortcircuit
   , T'xTry
   , T'xTryMW
@@ -36,10 +37,14 @@ module Z.Z.Define.X.Index
   , T'xUnwrapErrAt_
   , T'xUnwrapErr_
   , XAt(..)
-  , XFrozen
-  , XParam
   , XReader
-  , XX
+  , XXParam
+  , XXResult
+  , XXType
+  , XXfx
+  , XXx
+  , _xReturn
+  , _xThrow
   , class ConsCtx2E
   , class ConsCtx3E
   , class ConsCtxE
@@ -51,6 +56,8 @@ module Z.Z.Define.X.Index
   , class RWTag'CanRead
   , class RWTag'CanWrite
   , class XClone
+  , class XConsable
+  , class XFreezable
   , class XFreeze
   , class XInstFn
   , class XMethod
@@ -62,11 +69,13 @@ module Z.Z.Define.X.Index
   , mkMImpl
   , xCall
   , xCloneImpl
+  , xConsableEval
   , xConstErr
   , xEval
   , xEval_
   , xExec
   , xExec_
+  , xFreezableImpl
   , xFreezeImpl
   , xGet
   , xInstFn
@@ -76,15 +85,16 @@ module Z.Z.Define.X.Index
   , xMapErrAt
   , xMkImpl
   , xOk
+  , xReturn
   , xRun
   , xRunEffA
   , xRunEffPromise
   , xRunParser
   , xRunR
+  , xRunRMerged
   , xRun_
   , xShortcircuit
   , xThrow
-  , xThrow_
   , xTry
   , xTryMW
   , xTryMW_
@@ -107,7 +117,7 @@ import Data.Tuple.Nested (type (/\), (/\))
 import Effect (Effect)
 import Effect.Unsafe (unsafePerformEffect)
 import Parsing (Parser)
-import Prim.Row (class Cons)
+import Prim.Row (class Cons, class Union)
 import Type.Proxy (Proxy(..))
 import Z.Z.Barlow (class ConstructBarlow'Get')
 import Z.Z.Core
@@ -174,13 +184,19 @@ import Z.Z.Run2
   , ctxR'askAt
   , ctxR'askAtB
   , ctxR'runAt
+  , ctxR'runMerged
   )
-import Z.Z.ThenableR2 (async'fromEff, async'fromEffPromise)
+import Z.Z.ThenableR2
+  ( Tag'Sync
+  , async'fromEff
+  , async'fromEffPromise
+  , thenableR'fromSync
+  )
 import Z.Z.Variant (class IsVariant, var'inj)
 
 type Run x = RunS x
 
-type XReader = Identity
+type XReader (a :: Type) = a
 
 newtype EffReader r = EffReader r
 
@@ -306,16 +322,37 @@ class (ConsX p psym v x' x, XMk v param) <= ConsXMk param p psym v x' x
 
 instance (ConsX p psym v x' x, XMk v param) => ConsXMk param p psym v x' x
 
-type T'xEval finT psym v p =
+class XConsable
+  :: forall k1 k2. k1 -> k2 -> Row Type -> Row Type -> Type -> Constraint
+class XConsable xkspec xvspec x' x param | xkspec xvspec x' -> x param where
+  xConsableEval :: forall a. RunRowMw x x' a a $-> param
+
+instance
+  ( Union xNew x' x
+  , XMk (Record xNew) param
+  ) =>
+  XConsable (Record xNew) _xvspec x' x param where
+  xConsableEval param m =
+    unsafeRunEffM (xMkImpl @(Record xNew) param) >>= \v -> ctxR'runMerged v m
+else instance
+  ( XSym xkspec p
+  , ConsSymbol p v x' x
+  , XMk v param
+  ) =>
+  XConsable xkspec v x' x param where
+  xConsableEval param m =
+    unsafeRunEffM (xMkImpl @v param) >>= \v -> ctxR'runAt @p v m
+
+type T'xEval finT v p =
   forall x' x param a
-   . ConsXMk param p psym v x' x
+   . XConsable p v x' x param
   => RunRowMw x x' a a (finT param)
 
-xEval :: forall @p @v psym. T'xEval (->) psym v p
-xEval param m = unsafeRunEffM (xMkImpl @v param) >>= \v -> ctxR'runAt @psym v m
+xEval :: forall @p @v. T'xEval (->) v p
+xEval = xConsableEval @p @v
 
-xEval_ :: forall @p @v psym. T'xEval T'useDefault psym v p
-xEval_ = xEval @p defDefault
+xEval_ :: forall @p @v. T'xEval T'useDefault v p
+xEval_ = xEval @p @v defDefault
 
 -------------------------------------------------------------------
 
@@ -349,14 +386,25 @@ instance
 class XFreeze v frozen | v -> frozen where
   xFreezeImpl :: v -> Effect frozen
 
-foreign import data Rec''XFreeze :: Symbol -> Type -> Row Type -> Type
+foreign import data Rec''XFreezeEff :: Symbol -> Type -> Row Type -> Type
 
 instance
   ( XFreeze focusV focusFrozen
   , ConsSymbol p focusV r' r
   ) =>
-  RowHandler (Rec''XFreeze p focusV r) { | r } (Effect focusFrozen) where
+  RowHandler (Rec''XFreezeEff p focusV r) { | r } (Effect focusFrozen) where
   handleRow param = xFreezeImpl @focusV $ rec'get @p param
+
+foreign import data Rec''XFreezeX
+  :: Row Type -> Symbol -> Type -> Row Type -> Type
+
+instance
+  ( XFreeze focusV focusFrozen
+  , ConsSymbol p focusV r' r
+  , ConsSymbol p focusV x' x
+  ) =>
+  RowHandler (Rec''XFreezeX x p focusV r) Unit (Run x focusFrozen) where
+  handleRow _ = ctxR'askAt @p <#> xFreezeImpl @focusV <#> unsafePerformEffect
 
 instance
   ( Def'FreezeM v Effect frozen
@@ -364,10 +412,10 @@ instance
   XFreeze (EffReader v) frozen where
   xFreezeImpl = freezeMImpl <<< unwrap
 else instance
-  ( RowMRecordMap Rec''XFreeze vRow vRowList { | vRow } Effect resRow resRowList
+  ( RowMRecordMap Rec''XFreezeEff vRow vRL { | vRow } Effect resRow resRL
   ) =>
   XFreeze (Record vRow) (Record resRow) where
-  xFreezeImpl = rowRec @Rec''XFreeze @vRow
+  xFreezeImpl = rowRec @Rec''XFreezeEff @vRow
 else instance
   XFreeze v v where
   xFreezeImpl = pure
@@ -388,36 +436,50 @@ type T'useDefault param res = Def'Default param => res
 
 -------
 
-type T'xRun :: forall k. (Type -> Type -> Type) -> Symbol -> Type -> k -> Type
-type T'xRun finT psym v p =
+class XFreezable xkspec x frozen | xkspec x -> frozen where
+  xFreezableImpl :: RunFn x frozen T'id
+
+instance
+  ( RowMRecordMap (Rec''XFreezeX x) xsubset xsubsetRL Unit (Run x)
+      frozenRow
+      frozenRL
+  ) =>
+  XFreezable (Record xsubset) x (Record frozenRow) where
+  xFreezableImpl = thenableR'fromSync (rowRec @(Rec''XFreezeX x) @xsubset unit)
+else instance
+  ( ConsX xkspec p v x' x
+  , XFreeze v frozen
+  ) =>
+  XFreezable xkspec x frozen where
+  xFreezableImpl = ctxR'askAt @p <#> unsafePerformEffect <<< xFreezeImpl @v
+
+type T'xRun :: forall k1 k2. (Type -> Type -> Type) -> k1 -> k2 -> Type
+type T'xRun finT v p =
   forall x' x param frozen a
-   . ConsXMk param p psym v x' x
-  => XFreeze v frozen
+   . XConsable p v x' x param
+  => XFreezable p x frozen
   => RunRowMw x x' a (a /\ frozen) (finT param)
 
-xRun :: forall @p @v psym. T'xRun (->) psym v p
-xRun param m = xEval @p param do
-  a <- m
-  frozen <- ctxR'askAt @psym <#> unsafePerformEffect <<< xFreezeImpl @v
-  pure (a /\ frozen)
+xRun :: forall @p @v. T'xRun (->) v p
+xRun param m = xEval @p @v param $ m >>= \a -> xFreezableImpl @p <#> (/\) a
 
-xRun_ :: forall @p @v psym. T'xRun T'useDefault psym v p
-xRun_ = xRun @p defDefault
+xRun_ :: forall @p @v. T'xRun T'useDefault v p
+xRun_ = xRun @p @v defDefault
 
 -------
 
 type T'xExec :: forall k. (Type -> Type -> Type) -> Type -> k -> Type
 type T'xExec finT v p =
-  forall psym x' x param frozen
-   . ConsXMk param p psym v x' x
-  => XFreeze v frozen
+  forall x' x param frozen
+   . XConsable p v x' x param
+  => XFreezable p x frozen
   => RunRowMw x x' Unit frozen (finT param)
 
 xExec :: forall @p @v. T'xExec (->) v p
-xExec param m = xRun @p param m <#> snd
+xExec param m = xRun @p @v param m <#> snd
 
 xExec_ :: forall @p @v. T'xExec T'useDefault v p
-xExec_ = xExec @p defDefault
+xExec_ = xExec @p @v defDefault
 
 -------------------------------------------------------------------
 class XMethod
@@ -446,12 +508,6 @@ instance
   XProperty p tag x result where
   xGet = ctxR'askAtB @p @value <#> \v ->
     unsafePerformEffect $ xInstFn @tag (defDefault @param) v
-
------------------------------------------
-
-foreign import data DefL'Assign :: Type
-
-type DefM'Assign = DefL'Method DefL'Assign
 
 -----------------------------------------
 
@@ -526,8 +582,8 @@ xTry = ctxE'runAt @psym
 xThrow :: forall @p psym x' x e a. ConsCtxE p psym e x' x => RunFn x a $-> e
 xThrow e = ctxR'askAt @psym <#> unsafePerformEffect <<< ctxExc'throw e
 
-xThrow_ :: forall @p psym x' x e. ConsCtxE p psym e x' x => RunFn x Unit $-> e
-xThrow_ = xThrow @p
+_xThrow :: forall @p psym x' x e. ConsCtxE p psym e x' x => RunFn x Unit $-> e
+_xThrow = xThrow @p
 
 xOk
   :: forall @p psym x' x e a. ConsCtxE p psym e x' x => RunFn x a $-> Either e a
@@ -577,6 +633,8 @@ type T'xInvertErr p =
 xInvertErr :: forall @p. T'xInvertErr p
 xInvertErr m = xTry @p m <#> invert >>= xOk @p
 
+--------------
+
 type T'xUnwrapErr p =
   forall psym x' x e f a
    . ConsCtxE p psym e x' x
@@ -619,6 +677,8 @@ type T'xUnwrapErrAt_ sym p =
 xUnwrapErrAt_ :: forall @p @sym. T'xUnwrapErrAt_ sym p
 xUnwrapErrAt_ = xUnwrapErrAt @p @sym defDefault
 
+--------------
+
 type T'xTryUntil p =
   forall psym rt x''' x'' x' x e a
    . ConsCtx3E p psym e a e x''' x'' x' x
@@ -651,6 +711,8 @@ type T'xTryMW_ p =
 xTryMW_ :: forall @p. T'xTryMW_ p
 xTryMW_ handle = xTryMW @p (\res -> handle res *> pure res)
 
+--------------
+
 type T'xRunEffPromise p =
   forall psym x' x a. ConsCtxE p psym JsError x' x => EffPromise a -> RunA x a
 
@@ -671,29 +733,67 @@ type T'xRunParser p =
 xRunParser :: forall @p. T'xRunParser p
 xRunParser s pr = xOk @p $ runParser s pr
 
+--------------
+
 type T'xShortcircuit a p =
   forall psym x' x
-   . ConsCtxE p psym a x' x
+   . ConsCtxE p psym (ShortcircuitVal a) x' x
   => RunRowMw x x' a a T'id
 
+newtype ShortcircuitVal v = ShortcircuitVal v
+
+derive instance Newtype (ShortcircuitVal v) _
+
+derive newtype instance (Def'Default v) => Def'Default (ShortcircuitVal v)
+
 xShortcircuit :: forall @p @a. T'xShortcircuit a p
-xShortcircuit m = xTry @p @a m <#> eOr'_ identity identity
+xShortcircuit m = xTry @p m <#> eOr'_ unwrap identity
+
+xReturn
+  :: forall @p psym x' x v a
+   . ConsCtxE p psym (ShortcircuitVal v) x' x
+  => RunFn x a $-> v
+xReturn v = xThrow @p (wrap v)
+
+_xReturn
+  :: forall @p psym x' x v
+   . ConsCtxE p psym (ShortcircuitVal v) x' x
+  => RunFn x Unit $-> v
+_xReturn v = _xThrow @p (wrap v)
 
 -----------------------------------------
 
-xRunR
-  :: forall @p psym r x' x a
-   . ConsX p psym (XReader r) x' x
+type T'xRunR p psym =
+  forall r x' x a
+   . ConsX p psym r x' x
   => RunRowMw x x' a a $-> r
-xRunR r = ctxR'runAt @psym (wrap r)
+
+xRunR :: forall @p psym. T'xRunR p psym
+xRunR = ctxR'runAt @psym
+
+type T'xRunRMerged =
+  forall rt xNew x' x a
+   . Union xNew x' x
+  => RunRt rt x
+  => RunRt rt x'
+  => Record xNew
+  -> Run' rt x a
+  -> Run' rt x' a
+
+xRunRMerged :: T'xRunRMerged
+xRunRMerged = ctxR'runMerged
 
 -----------------------------------------
 
-type XParam :: Type -> Type -> Type -> Type
-type XParam param x frozen = param
+type XXParam :: Type -> Type -> Type -> Type
+type XXParam param x frozen = param
 
-type XFrozen :: Type -> Type -> Type -> Type
-type XFrozen param x frozen = frozen
+type XXResult :: Type -> Type -> Type -> Type
+type XXResult param x frozen = frozen
 
-type XX :: Type -> Type -> Type -> Type
-type XX param x frozen = x
+type XXx :: Type -> Type -> Type -> Type
+type XXx param x frozen = x
+
+type XXfx = Type -> Type -> Type -> Type
+
+type XXType = XXfx -> Type

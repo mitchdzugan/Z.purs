@@ -1,6 +1,6 @@
 module Z.XDom.X
   ( AttrW'
-  , G'AttrW
+  , XXAttrW
   , X'AttrW
   , attrW'addAttr
   , attrW'addClassname
@@ -17,24 +17,24 @@ import Unsafe.Coerce (unsafeCoerce)
 import Z.XDom.Preact (ElProps)
 import Z.Z.Define.Default (defDefault)
 import Z.Z.Define.Generic (size)
-import Z.Z.Define.X.Index
-  ( XFrozen
-  , XX
-  )
-import Z.Z.Eff.Dict (Dict, RDict, RWriter, XDict, XWriter, dict'collect)
+import Z.Z.Eff.Dict (Dict, XDict, XWriter, XXDict, XXWriter, dict'collect)
 import Z.Z.X.Core (class X'Results'R'Eff)
+import Z.Z.X2.Export
+  ( XXResult
+  , XXx
+  )
 
 ------------------------------------------------------------
 
-type G'AttrW tsel =
-  { cn :: RWriter tsel (Array String)
-  , styles :: RDict tsel String String
-  , attrs :: RDict tsel String JsAny
+type XXAttrW fx =
+  { cn :: XXWriter (Array String) fx
+  , styles :: XXDict String String fx
+  , attrs :: XXDict String JsAny fx
   }
 
-type X'AttrW = G'AttrW XX
+type X'AttrW = XXAttrW XXx
 
-type P'AttrW = G'AttrW XFrozen
+type P'AttrW = XXAttrW XXResult
 
 type AttrW' x = (attrW :: X'AttrW | x)
 

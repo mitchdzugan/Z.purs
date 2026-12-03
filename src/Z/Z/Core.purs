@@ -45,6 +45,7 @@ module Z.Z.Core
   , arr'size
   , arr'slice
   , arr'take
+  , class SymbolEquals
   , class AssumedLzTag
   , class C'Relate
   , class ConsSymbol
@@ -348,6 +349,11 @@ type T'flip :: forall k1 k2 k3. (k1 -> k2 -> k3) -> k2 -> k1 -> k3
 type T'flip f a b = f b a
 
 type T'_ (f :: Type -> Type) = f Unit
+
+class SymbolEquals :: Symbol -> Symbol -> Constraint
+class (TypeEquals s p, IsSymbol s, IsSymbol p) <= SymbolEquals s p
+
+instance (TypeEquals s p, IsSymbol s, IsSymbol p) => SymbolEquals s p
 
 type T'useAsSym s p f = TypeEquals s p => IsSymbol p => f p
 
