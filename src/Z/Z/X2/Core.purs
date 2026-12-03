@@ -8,7 +8,8 @@ module Z.Z.X2.Core
   , RWTag'RW
   , RWTag'W
   , RWableEffReader(..)
-  , Rec''XClone
+  , Rec''XCloneEff
+  , Rec''XCloneX
   , Rec''XFreezeEff
   , Rec''XFreezeX
   , Rec''XMk
@@ -112,13 +113,13 @@ instance
 class XClone v where
   xCloneImpl :: v -> Effect v
 
-foreign import data Rec''XClone :: Symbol -> Type -> Row Type -> Type
+foreign import data Rec''XCloneEff :: Symbol -> Type -> Row Type -> Type
 
 instance
   ( XClone focus
   , ConsSymbol p focus param' param
   ) =>
-  RowHandler (Rec''XClone p focus param) { | param } (Effect focus) where
+  RowHandler (Rec''XCloneEff p focus param) { | param } (Effect focus) where
   handleRow param = xCloneImpl @focus $ rec'get @p param
 
 instance
@@ -127,13 +128,23 @@ instance
   XClone (EffReader v) where
   xCloneImpl v = wrap <$> cloneMImpl @v (unwrap v)
 else instance
-  ( RowMRecordMap Rec''XClone vRow vRowList { | vRow } Effect vRow vRowList
+  ( RowMRecordMap Rec''XCloneEff vRow vRowList { | vRow } Effect vRow vRowList
   ) =>
   XClone (Record vRow) where
-  xCloneImpl = rowRec @Rec''XClone @vRow
+  xCloneImpl = rowRec @Rec''XCloneEff @vRow
 else instance
   XClone v where
   xCloneImpl = pure
+
+foreign import data Rec''XCloneX
+  :: Row Type -> Symbol -> Type -> Row Type -> Type
+
+instance
+  ( XClone focus
+  , ConsSymbol p focus x' x
+  ) =>
+  RowHandler (Rec''XCloneX x p focus r) Unit (Run x focus) where
+  handleRow _ = ctxR'askAt @p <#> xCloneImpl @focus <#> unsafePerformEffect
 
 -------------------------------------------------------------------
 
@@ -305,12 +316,9 @@ class XFreezable xkspec x frozen | xkspec x -> frozen where
   xFreezableImpl :: RunFn x frozen T'id
 
 instance
-  ( RowMRecordMap (Rec''XFreezeX x) xsubset xsubsetRL Unit (Run x)
-      frozenRow
-      frozenRL
-  ) =>
-  XFreezable (Record xsubset) x (Record frozenRow) where
-  xFreezableImpl = thenableR'fromSync (rowRec @(Rec''XFreezeX x) @xsubset unit)
+  RowMRecordMap (Rec''XFreezeX x) xsub xsubRL Unit (Run x) frozen frozenRL =>
+  XFreezable (Record xsub) x (Record frozen) where
+  xFreezableImpl = thenableR'fromSync (rowRec @(Rec''XFreezeX x) @xsub unit)
 else instance
   ( ConsXSym xkspec p v x' x
   , XFreeze v frozen
