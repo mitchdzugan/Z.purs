@@ -1,6 +1,7 @@
 module Z.Z.Run2
   ( Ctx
   , Ctx'Async
+  , Ctx'Cloners
   , Ctx'Except
   , Ctx'Extract
   , Future
@@ -271,7 +272,14 @@ foreign import js_ctx_provideInitialFrom
   :: forall x rt a. Ctx'Extract x -> Run' rt x a -> ThenableR rt Unit a
 
 foreign import js_ctx_clone
-  :: forall x'' x' x. Record x'' -> Ctx x' -> Ctx'Extract x
+  :: forall x' x. Ctx'Cloners x -> Ctx x' -> Ctx'Extract x
 
-ctx'clone :: forall @x x'. Ctx x' -> Ctx'Extract x
-ctx'clone = js_ctx_clone {}
+foreign import data Ctx'Cloners :: Row Type -> Type
+
+ctx'clone
+  :: forall rt @xc x' x
+   . Union xc x' x
+  => RunRt rt x
+  => Ctx'Cloners xc
+  -> Run' rt x (Ctx'Extract xc)
+ctx'clone cl = thenableR'ask <#> js_ctx_clone cl

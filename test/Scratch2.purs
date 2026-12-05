@@ -5,6 +5,7 @@ import Node.Z.Prelude
 import Data.Lens (to)
 import Debug (traceM)
 import Record (union)
+import Unsafe.Coerce (unsafeCoerce)
 import Z.Z.Core (class SymbolEquals)
 import Z.Z.Define.Core (defintion'uuid)
 import Z.Z.Define.Generic
@@ -31,8 +32,10 @@ import Z.Z.Eff.Ref (XRef)
 import Z.Z.Id (IdentP'Hole)
 import Z.Z.Record (rec'complete)
 import Z.Z.Run2
-  ( RunA
+  ( Ctx'Cloners
+  , RunA
   , RunS
+  , ctx'clone
   , ctx'expand
   , ctx'expandSync
   , ctxA'run
@@ -41,6 +44,7 @@ import Z.Z.Run2
   , ctxR'runAt
   , ctxR'runMerged
   , ctxS'run
+  , ctxS'runFrom
   )
 import Z.Z.ThenableR2
   ( async'run_
@@ -48,6 +52,12 @@ import Z.Z.ThenableR2
   , thenableR'runAsync
   , thenableR'sync
   , thenableR'try
+  )
+import Z.Z.X2.Core
+  ( class Cloner
+  , getCloners
+  , unionCloners
+  , xClone
   )
 import Z.Z.X2.Export
   ( _xThrow
@@ -60,6 +70,10 @@ import Z.Z.X2.Export
   , xThrow
   , xTry
   )
+
+useCloner
+  :: forall x. Ctx'Cloners x -> Ctx'Cloners (a :: Int | x)
+useCloner = unionCloners @(a :: Int)
 
 main :: Effect Unit
 main = do
@@ -109,6 +123,7 @@ main = do
   pure $ ctxS'run do
     let initials = { s: { a: 4444 }, r: { a: 55555 } }
     xRes <- xExec @{ s :: XRef { a :: Int }, r :: { a :: Int } } initials do
+      cloned <- xClone @(s :: XRef { a :: Int }, r :: { a :: Int })
       traceM "... Generics ...................................."
       r <- self @"r"
       s <- self @"s"
@@ -124,6 +139,7 @@ main = do
       r'' <- self @"r"
       s'' <- self @"s"
       traceM { r'', s'' }
+      traceM cloned
       traceM "^^^ Generics ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
     traceM { xRes }
     xEval @X_ @(XRef Int) 42068 do
@@ -145,6 +161,16 @@ main = do
       postAlt <- lookup @"_" "sdf"
       traceM { preAlt, postAlt }
       pure unit
+    xRunR @"b" 1 $ xRunR @"a" 2 $ xRunR @"a" 3 $ xRunR @"a" 4 do
+      cloners <- xClone @(b :: Int, a :: Int, a :: Int)
+      extract <- ctx'clone @(b :: Int, a :: Int, a :: Int) cloners
+      let
+        ranV = ctxS'runFrom extract do
+          a <- self @"a"
+          b <- self @"b"
+          traceM { a }
+          pure $ "A:[ " <> show (a + 1) <> " ]  <|>  B:[ " <> show b <> " ]"
+      traceM { ranV }
   traceM $ "-------  DONE   ---   alter   ------------------------"
   traceM $ self { a: 23 }
   traceM $ over' @"a" inc $ assign { a: 267 } { a: 23 }

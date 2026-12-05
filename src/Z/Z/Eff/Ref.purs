@@ -18,7 +18,8 @@ import Z.Z.Define.Instance
   , DefL'Self
   )
 import Z.Z.X2.Export
-  ( class Def'FreezeM
+  ( class Def'CloneM
+  , class Def'FreezeM
   , class Def'MkM
   , class RWTag'CanRead
   , class RWTag'CanWrite
@@ -47,6 +48,9 @@ instance Def'MkM (Eff'Ref t) Effect t where
 
 instance Def'FreezeM (Eff'Ref a) Effect a where
   freezeMImpl = js_ref_get
+
+instance Def'CloneM (Eff'Ref a) Effect where
+  cloneMImpl = pure
 
 instance
   RWTag'CanWrite rw =>

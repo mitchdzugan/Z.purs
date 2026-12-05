@@ -1,7 +1,5 @@
 module Z.Z.X2.UtilPrelude (module M) where
 
-import Prelude
-
 import Data.Either (Either(..)) as M
 import Data.Functor.Variant (class Contractable, contract) as M
 import Data.Identity (Identity(..)) as M
@@ -208,27 +206,7 @@ import Prim.Row
 import Type.Equality (class TypeEquals) as M
 import Type.Proxy (Proxy(..)) as M
 import Z.Z.Barlow (class ConstructBarlow'Get') as M
-import Z.Z.Core
-  ( class ConsSymbol
-  , class Resulting
-  , type ($)
-  , type ($->)
-  , type (:&->)
-  , JsError
-  , ParseError
-  , T'apply
-  , T'const
-  , T'id
-  , T2'0
-  , T2'1
-  , eOr'_
-  , invert
-  , may'_
-  , rec'get
-  , resultVal
-  , runParser
-  , unsafeRunEffM
-  ) as M
+import Z.Z.Core as M
 import Z.Z.Define.Default (class Def'Default, defDefault) as M
 import Z.Z.Define.Instance
   ( class Def'Method

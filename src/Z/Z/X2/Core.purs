@@ -41,8 +41,11 @@ module Z.Z.X2.Core
   , class XSym
   , cloneMImpl
   , freezeMImpl
+  , getCloners
   , mkMImpl
+  , unionCloners
   , xCall
+  , xClone
   , xCloneImpl
   , xConsableEval
   , xEval
@@ -61,6 +64,11 @@ module Z.Z.X2.Core
   ) where
 
 import Z.Z.X2.UtilPrelude
+
+import Debug (traceM)
+import Prim.RowList as RL
+import Unsafe.Coerce (unsafeCoerce)
+import Z.Z.Run2 (Ctx'Cloners)
 
 type Run x = RunS x
 
@@ -137,14 +145,53 @@ else instance
   xCloneImpl = pure
 
 foreign import data Rec''XCloneX
-  :: Row Type -> Symbol -> Type -> Row Type -> Type
+  :: Symbol -> Type -> Row Type -> Type
 
 instance
   ( XClone focus
-  , ConsSymbol p focus x' x
+  , IsSymbol p
   ) =>
-  RowHandler (Rec''XCloneX x p focus r) Unit (Run x focus) where
-  handleRow _ = ctxR'askAt @p <#> xCloneImpl @focus <#> unsafePerformEffect
+  RowHandler (Rec''XCloneX p focus r) Unit (Identity (focus -> focus)) where
+  handleRow _ = do
+    traceM { mkCloner: reflectSymbol (Proxy @p) }
+    pure $ xCloneImpl @focus >>> unsafePerformEffect
+
+foreign import js_ctx_toCloners :: forall xcl xs. Record xcl -> Ctx'Cloners xs
+
+toCloners
+  :: forall @xs xsNub xsNubRL xcl xclRL
+   . RowMRecordMap Rec''XCloneX xsNub xsNubRL Unit Identity xcl xclRL
+  => Nub xs xsNub
+  => Record xcl
+  -> Ctx'Cloners xs
+toCloners = js_ctx_toCloners
+
+xClone
+  :: forall @xs x xsNub xsNubRL xcl xclRL x'
+   . RowMRecordMap Rec''XCloneX xsNub xsNubRL Unit Identity xcl xclRL
+  => Nub xs xsNub
+  => Union xs x' x
+  => RunFn x (Ctx'Cloners xs) T'id
+xClone = pure $ getCloners @xs
+
+getCloners
+  :: forall @xs xsNub xsNubRL xcl xclRL
+   . RowMRecordMap Rec''XCloneX xsNub xsNubRL Unit Identity xcl xclRL
+  => Nub xs xsNub
+  => Ctx'Cloners xs
+getCloners = toCloners $ unwrap (rowRec @Rec''XCloneX @xsNub unit)
+
+foreign import js_ctx_unionCloners
+  :: forall x1 x2 xu. Ctx'Cloners x1 -> Ctx'Cloners x2 -> Ctx'Cloners xu
+
+unionCloners
+  :: forall x1 @x2 x2n x2nRL x2c x2cRL xu
+   . RowMRecordMap Rec''XCloneX x2n x2nRL Unit Identity x2c x2cRL
+  => Nub x2 x2n
+  => Union x2 x1 xu
+  => Ctx'Cloners x1
+  -> Ctx'Cloners xu
+unionCloners cl1 = js_ctx_unionCloners (getCloners @x2) cl1
 
 -------------------------------------------------------------------
 
