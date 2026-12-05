@@ -1,0 +1,5 @@
+{
+  "name": "@dz-ssbm/zRuntime",
+  "exports": "./index.js",
+  "type": "module"
+}

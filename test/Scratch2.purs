@@ -54,8 +54,7 @@ import Z.Z.ThenableR2
   , thenableR'try
   )
 import Z.Z.X2.Core
-  ( class Cloner
-  , getCloners
+  ( getCloners
   , unionCloners
   , xClone
   )

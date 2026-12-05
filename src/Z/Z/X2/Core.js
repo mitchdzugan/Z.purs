@@ -1,11 +1,5 @@
+import { curry, pureUnion } from "@dz-ssbm/zRuntime";
+
 export const js_ctx_toCloners = (rawClonerFns) => rawClonerFns;
 
-export const js_ctx_unionCloners = (clonersNew) => (clonersOld) => {
-  const ProxySpec = {
-    get: (store, k) => {
-      console.log({ store, k });
-      return (store[k] = store[k] || clonersNew[k] || clonersOld[k]);
-    },
-  };
-  return new Proxy({}, ProxySpec);
-};
+export const js_ctx_unionCloners = curry(pureUnion);
