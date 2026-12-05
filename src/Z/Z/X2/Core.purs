@@ -65,10 +65,13 @@ module Z.Z.X2.Core
 
 import Z.Z.X2.UtilPrelude
 
+import Data.Lens (Forget, view)
 import Debug (traceM)
 import Prim.RowList as RL
 import Unsafe.Coerce (unsafeCoerce)
-import Z.Z.Run2 (Ctx'Cloners)
+import Z.EXTERNAL.BARLOW.Barlow (barlow)
+import Z.Z.Run2 (Ctx, XExtractable, ctxR'askBy)
+import Z.Z.ThenableR2 (thenableR'ask)
 
 type Run x = RunS x
 
@@ -156,14 +159,14 @@ instance
     traceM { mkCloner: reflectSymbol (Proxy @p) }
     pure $ xCloneImpl @focus >>> unsafePerformEffect
 
-foreign import js_ctx_toCloners :: forall xcl xs. Record xcl -> Ctx'Cloners xs
+foreign import js_ctx_toCloners :: forall xcl xs. Record xcl -> XExtractable xs
 
 toCloners
   :: forall @xs xsNub xsNubRL xcl xclRL
    . RowMRecordMap Rec''XCloneX xsNub xsNubRL Unit Identity xcl xclRL
   => Nub xs xsNub
   => Record xcl
-  -> Ctx'Cloners xs
+  -> XExtractable xs
 toCloners = js_ctx_toCloners
 
 xClone
@@ -171,26 +174,26 @@ xClone
    . RowMRecordMap Rec''XCloneX xsNub xsNubRL Unit Identity xcl xclRL
   => Nub xs xsNub
   => Union xs x' x
-  => RunFn x (Ctx'Cloners xs) T'id
+  => RunFn x (XExtractable xs) T'id
 xClone = pure $ getCloners @xs
 
 getCloners
   :: forall @xs xsNub xsNubRL xcl xclRL
    . RowMRecordMap Rec''XCloneX xsNub xsNubRL Unit Identity xcl xclRL
   => Nub xs xsNub
-  => Ctx'Cloners xs
+  => XExtractable xs
 getCloners = toCloners $ unwrap (rowRec @Rec''XCloneX @xsNub unit)
 
 foreign import js_ctx_unionCloners
-  :: forall x1 x2 xu. Ctx'Cloners x1 -> Ctx'Cloners x2 -> Ctx'Cloners xu
+  :: forall x1 x2 xu. XExtractable x1 -> XExtractable x2 -> XExtractable xu
 
 unionCloners
   :: forall x1 @x2 x2n x2nRL x2c x2cRL xu
    . RowMRecordMap Rec''XCloneX x2n x2nRL Unit Identity x2c x2cRL
   => Nub x2 x2n
   => Union x2 x1 xu
-  => Ctx'Cloners x1
-  -> Ctx'Cloners xu
+  => XExtractable x1
+  -> XExtractable xu
 unionCloners cl1 = js_ctx_unionCloners (getCloners @x2) cl1
 
 -------------------------------------------------------------------
@@ -388,7 +391,7 @@ xRun_ = xRun @p @v defDefault
 
 xFreeze
   :: forall rt @p plns x @value frozen
-   . ConstructBarlow'Get' p plns (Record x) value
+   . ConstructBarlow'Get' p plns (Ctx x) value
   => XFreeze value frozen
   => RunRt rt x
   => Run' rt x frozen
@@ -410,6 +413,14 @@ xExec_ :: forall @p @v. T'xExec T'useDefault v p
 xExec_ = xExec @p @v defDefault
 
 -------------------------------------------------------------------
+
+ctxR'askAtB
+  :: forall @p plns rt @v x
+   . ConstructBarlow'Get' p plns (Ctx x) v
+  => RunRt rt x
+  => Run' rt x v
+ctxR'askAtB = thenableR'ask <#> (view (barlow @p))
+
 class XMethod
   :: forall k1 k2. k1 -> k2 -> Row Type -> Type -> Type -> Constraint
 class XMethod p tag x param result | p tag x -> param result where
@@ -417,7 +428,7 @@ class XMethod p tag x param result | p tag x -> param result where
 
 instance
   ( XInstFn tag value param result
-  , ConstructBarlow'Get' p plns (Record x) value
+  , ConstructBarlow'Get' p plns (Ctx x) value
   ) =>
   XMethod p tag x param result where
   xCall param =

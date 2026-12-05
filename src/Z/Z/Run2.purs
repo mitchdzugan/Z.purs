@@ -1,19 +1,21 @@
 module Z.Z.Run2
   ( Ctx
   , Ctx'Async
-  , Ctx'Cloners
   , Ctx'Except
-  , Ctx'Extract
   , Future
   , Run'
   , RunA
   , RunFn
   , RunRowMw
   , RunS
+  , XExtractable
+  , XExtracted
   , class RunRt
   , ctx'clone
   , ctx'expand
   , ctx'expandSync
+  , ctx'getAt
+  , ctx'setAt
   , ctxA'adapt
   , ctxA'lift
   , ctxA'run
@@ -22,7 +24,6 @@ module Z.Z.Run2
   , ctxE'runAt
   , ctxExc'throw
   , ctxR'askAt
-  , ctxR'askAtB
   , ctxR'askBy
   , ctxR'runAt
   , ctxR'runMerged
@@ -44,7 +45,6 @@ import Record as Rec
 import Type.Equality (class TypeEquals)
 import Type.Proxy (Proxy(..))
 import Unsafe.Coerce (unsafeCoerce)
-import Z.Z.Barlow (class ConstructBarlow, class ParseSymbol, barlow)
 import Z.Z.Core
   ( class ConsSymbol
   , JsError
@@ -70,7 +70,7 @@ import Z.Z.ThenableR2
 
 foreign import data Ctx :: Row Type -> Type
 
-foreign import data Ctx'Extract :: Row Type -> Type
+foreign import data XExtracted :: Row Type -> Type
 
 foreign import data Ctx'Except :: Type -> Type
 
@@ -122,18 +122,29 @@ ctx'expandSync = thenableR'fromSync <<< ctx'expand
 ctxR'askBy :: forall rt x v. RunRt rt x => (Record x -> v) -> Run' rt x v
 ctxR'askBy f = thenableR'ask <#> js_ctx_at f
 
+foreign import js_ctx_atSym :: forall x a. String -> Ctx x -> a
+
+foreign import js_ctx_setAtSym
+  :: forall xb xa a. String -> Ctx xb -> a -> Ctx xa
+
+ctx'getAt :: forall @p a x' x. ConsSymbol p a x' x => Ctx x -> a
+ctx'getAt = js_ctx_atSym (reflectSymbol (Proxy @p))
+
+ctx'setAt
+  :: forall @p a x' xa b xb
+   . ConsSymbol p a x' xa
+  => ConsSymbol p b x' xb
+  => Ctx xb
+  -> a
+  -> Ctx xa
+ctx'setAt = js_ctx_setAtSym (reflectSymbol (Proxy @p))
+
+ctxMapAdapter :: forall x a. (Record x -> a) -> (Ctx x -> a)
+ctxMapAdapter = unsafeCoerce
+
 ctxR'askAt
   :: forall @p rt v x' x. ConsSymbol p v x' x => RunRt rt x => Run' rt x v
 ctxR'askAt = ctxR'askBy (Rec.get (Proxy @p))
-
-ctxR'askAtB
-  :: forall @p plns rt @v x
-   . IsSymbol p
-  => ParseSymbol p plns
-  => ConstructBarlow plns (Forget v) (Record x) (Record x) v v
-  => RunRt rt x
-  => Run' rt x v
-ctxR'askAtB = ctxR'askBy (view (barlow @p))
 
 foreign import data CtxPartial :: Type
 
@@ -216,10 +227,10 @@ ctxS'run = thenableR'sync unit <<< js_ctx_provideInitial
 ctxA'run :: forall a. RunA () a -> Future a
 ctxA'run = js_ctx_provideInitial
 
-ctxS'runFrom :: forall x a. Ctx'Extract x -> RunS x a -> a
+ctxS'runFrom :: forall x a. XExtracted x -> RunS x a -> a
 ctxS'runFrom x = thenableR'sync unit <<< js_ctx_provideInitialFrom x
 
-ctxA'runFrom :: forall x a. Ctx'Extract x -> RunA x a -> Future a
+ctxA'runFrom :: forall x a. XExtracted x -> RunA x a -> Future a
 ctxA'runFrom = js_ctx_provideInitialFrom
 
 ctxA'lift :: forall x a. Future a -> RunA x a
@@ -269,17 +280,17 @@ foreign import js_ctx_provideInitial
   :: forall rt a. Run' rt () a -> ThenableR rt Unit a
 
 foreign import js_ctx_provideInitialFrom
-  :: forall x rt a. Ctx'Extract x -> Run' rt x a -> ThenableR rt Unit a
+  :: forall x rt a. XExtracted x -> Run' rt x a -> ThenableR rt Unit a
 
 foreign import js_ctx_clone
-  :: forall x' x. Ctx'Cloners x -> Ctx x' -> Ctx'Extract x
+  :: forall x' x. XExtractable x -> Ctx x' -> XExtracted x
 
-foreign import data Ctx'Cloners :: Row Type -> Type
+foreign import data XExtractable :: Row Type -> Type
 
 ctx'clone
   :: forall rt @xc x' x
    . Union xc x' x
   => RunRt rt x
-  => Ctx'Cloners xc
-  -> Run' rt x (Ctx'Extract xc)
+  => XExtractable xc
+  -> Run' rt x (XExtracted xc)
 ctx'clone cl = thenableR'ask <#> js_ctx_clone cl

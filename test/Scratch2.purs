@@ -32,9 +32,9 @@ import Z.Z.Eff.Ref (XRef)
 import Z.Z.Id (IdentP'Hole)
 import Z.Z.Record (rec'complete)
 import Z.Z.Run2
-  ( Ctx'Cloners
-  , RunA
+  ( RunA
   , RunS
+  , XExtractable
   , ctx'clone
   , ctx'expand
   , ctx'expandSync
@@ -54,8 +54,7 @@ import Z.Z.ThenableR2
   , thenableR'try
   )
 import Z.Z.X2.Core
-  ( getCloners
-  , unionCloners
+  ( unionCloners
   , xClone
   )
 import Z.Z.X2.Export
@@ -71,7 +70,7 @@ import Z.Z.X2.Export
   )
 
 useCloner
-  :: forall x. Ctx'Cloners x -> Ctx'Cloners (a :: Int | x)
+  :: forall x. XExtractable x -> XExtractable (a :: Int | x)
 useCloner = unionCloners @(a :: Int)
 
 main :: Effect Unit

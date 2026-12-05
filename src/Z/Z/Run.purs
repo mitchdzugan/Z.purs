@@ -2,7 +2,7 @@ module Z.Z.Run
   ( Ctx
   , Ctx'Async
   , Ctx'Except
-  , Ctx'Extract
+  , XExtracted
   , Future
   , Run'
   , RunA
@@ -63,7 +63,7 @@ import Z.Z.ThenableR
 
 foreign import data Ctx :: Row Type -> Type
 
-foreign import data Ctx'Extract :: Row Type -> Type
+foreign import data XExtracted :: Row Type -> Type
 
 foreign import data Ctx'Except :: Type -> Type
 
@@ -163,10 +163,10 @@ ctxS'run = thenableR'sync unit <<< js_ctx_provideInitial
 ctxA'run :: forall a. RunA () a -> Future a
 ctxA'run = js_ctx_provideInitial
 
-ctxS'runFrom :: forall x a. Ctx'Extract x -> RunS x a -> a
+ctxS'runFrom :: forall x a. XExtracted x -> RunS x a -> a
 ctxS'runFrom x = thenableR'sync unit <<< js_ctx_provideInitialFrom x
 
-ctxA'runFrom :: forall x a. Ctx'Extract x -> RunA x a -> Future a
+ctxA'runFrom :: forall x a. XExtracted x -> RunA x a -> Future a
 ctxA'runFrom = js_ctx_provideInitialFrom
 
 ctxA'lift :: forall x a. Future a -> RunA x a
@@ -205,10 +205,10 @@ foreign import js_ctx_provideInitial
   :: forall rt a. Run' rt () a -> ThenableR rt Unit a
 
 foreign import js_ctx_provideInitialFrom
-  :: forall x rt a. Ctx'Extract x -> Run' rt x a -> ThenableR rt Unit a
+  :: forall x rt a. XExtracted x -> Run' rt x a -> ThenableR rt Unit a
 
 foreign import js_ctx_clone
-  :: forall x'' x' x. Record x'' -> Ctx x' -> Ctx'Extract x
+  :: forall x'' x' x. Record x'' -> Ctx x' -> XExtracted x
 
-ctx'clone :: forall @x x'. Ctx x' -> Ctx'Extract x
+ctx'clone :: forall @x x'. Ctx x' -> XExtracted x
 ctx'clone = js_ctx_clone {}

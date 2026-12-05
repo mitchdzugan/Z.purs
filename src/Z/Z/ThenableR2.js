@@ -1,24 +1,3 @@
-class ThenableSync {
-  constructor(v) {
-    this.v = v;
-  }
-
-  then(f) {
-    const res = f(this.v);
-    return res instanceof Promise ? res : Thenable(res);
-  }
-}
-
-const _th = (th) => (f) =>
-  th.then((a) => {
-    const inner = f(a);
-    return inner instanceof ThenableSync ? inner.v : inner;
-  });
-
-const Thenable = (v) => new ThenableSync(v);
-
-const ensurePromise = (t) => (t instanceof Promise ? t : Promise.resolve(t.v));
-
 export const js_thenableR_ask = (r) => r;
 
 export const js_thenableR_sync = (r) => (thnblR) => thnblR(r).v;

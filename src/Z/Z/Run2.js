@@ -1,6 +1,10 @@
 export const js_ctx_provideInitial = (f) => () =>
   f({ x: {}, h: {}, s: { c: 0 } });
 
+export const js_ctx_atSym = (k) => (ctx) => ctx.x[k];
+
+export const js_ctx_setAtSym = (k) => (ctx) => (v) => ctx;
+
 export const js_ctx_provideInitialFrom = (ctx) => (f) => () => f(ctx);
 
 export const js_ctx_at = (focusCtx) => (ctx) => focusCtx(ctx.x);
@@ -22,6 +26,7 @@ export const js_ctx_clone = (cloners) => (ctx) => {
     resX[k] = cloners[k](v);
     resH[k] = { c };
   }
+  console.log({ maxC, maxK });
   return {
     h: resH,
     s: { c: maxC, k: maxK },

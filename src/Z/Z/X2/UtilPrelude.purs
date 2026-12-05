@@ -252,7 +252,6 @@ import Z.Z.Run2
   , ctxE'runAt
   , ctxExc'throw
   , ctxR'askAt
-  , ctxR'askAtB
   , ctxR'runAt
   , ctxR'runMerged
   ) as M

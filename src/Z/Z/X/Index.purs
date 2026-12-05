@@ -132,11 +132,11 @@ import Z.Z.Promise (EffPromise)
 import Z.Z.Run
   ( Ctx
   , Ctx'Except
-  , Ctx'Extract
   , Future
   , Run'
   , RunA
   , RunS
+  , XExtracted
   , ctx'clone
   , ctxA'adapt
   , ctxA'run
@@ -248,11 +248,11 @@ newtype Extract :: Row Type -> Type
 newtype Extract x = Extract (Proxy x)
 
 extract'clone
-  :: forall @x x' x''. Union x x' x'' => Extract x -> Ctx x'' -> Ctx'Extract x
+  :: forall @x x' x''. Union x x' x'' => Extract x -> Ctx x'' -> XExtracted x
 extract'clone _ = ctx'clone @x
 
 extract'out
-  :: forall @x x' x''. Union x x' x'' => Extract x -> x'' @*-> Ctx'Extract x
+  :: forall @x x' x''. Union x x' x'' => Extract x -> x'' @*-> XExtracted x
 extract'out e = thenableR'ask <#> extract'clone e
 
 extract'_ :: forall @x. Extract x

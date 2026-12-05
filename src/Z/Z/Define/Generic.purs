@@ -125,14 +125,8 @@ import Z.Z.Define.Instance
   , instFn
   )
 import Z.Z.Id (IdentP'Hole, _0)
-import Z.Z.Run2 (class RunRt, Run')
-import Z.Z.X2.Export
-  ( class XFreeze
-  , class XMethod
-  , XAt
-  , xCall
-  , xFreeze
-  )
+import Z.Z.Run2 (class RunRt, Ctx, Run')
+import Z.Z.X2.Export (class XFreeze, class XMethod, XAt, xCall, xFreeze)
 
 foreign import data GStateAccessReadOnly :: Type
 
@@ -213,7 +207,7 @@ type Xsc = XAt "_'x'shortcircuit"
 type X2d d1 d2 = XAt (d1 /\ d2)
 
 instance
-  ( ConstructBarlow'Get' p plns (Record x) value
+  ( ConstructBarlow'Get' p plns (Ctx x) value
   , XFreeze value frozen
   , RunRt rt x
   ) =>
