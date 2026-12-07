@@ -11,7 +11,11 @@ module Z.Z.Run2
   , XExtractable
   , XExtracted
   , class RunRt
+  , class UnionTo
+  , class UnionToConsRL
+  , class UnionToRL
   , ctx'clone
+  , ctx'contract
   , ctx'expand
   , ctx'expandSync
   , ctx'getAt
@@ -24,7 +28,6 @@ module Z.Z.Run2
   , ctxE'runAt
   , ctxExc'throw
   , ctxR'askAt
-  , ctxR'askBy
   , ctxR'runAt
   , ctxR'runMerged
   , ctxS'run
@@ -40,10 +43,12 @@ import Data.Symbol (class IsSymbol, reflectSymbol)
 import Data.Tuple.Nested (type (/\), (/\))
 import Effect (Effect)
 import Foreign.Object (Object, singleton)
-import Prim.Row (class Union)
+import Prim.Row (class Cons, class Union)
+import Prim.RowList as RL
 import Record as Rec
 import Type.Equality (class TypeEquals)
 import Type.Proxy (Proxy(..))
+import Type.RowList (class ListToRow)
 import Unsafe.Coerce (unsafeCoerce)
 import Z.Z.Core
   ( class ConsSymbol
@@ -53,6 +58,7 @@ import Z.Z.Core
   , mapL
   , obj'empty
   , rec'get
+  , unsafeRunEffM
   )
 import Z.Z.ThenableR2
   ( class ThenableR'RT
@@ -111,6 +117,14 @@ type RunFn x out appRes = forall rt. RunRt rt x => appRes (Run' rt x out)
 ctx'expand :: forall x' @x_ x a. Union x' x_ x => RunRowMw x' x a a T'id
 ctx'expand = unsafeCoerce
 
+ctx'contract
+  :: forall @p v vbehind x'' x' x xForced a
+   . ConsSymbol p vbehind x'' x'
+  => ConsSymbol p v x' x
+  => ConsSymbol p v x'' xForced
+  => RunRowMw xForced x a a T'id
+ctx'contract = unsafeCoerce
+
 ctx'expandSync
   :: forall x' @x_ x a @rt
    . RunRt rt x
@@ -118,9 +132,6 @@ ctx'expandSync
   => RunS x' a
   -> Run' rt x a
 ctx'expandSync = thenableR'fromSync <<< ctx'expand
-
-ctxR'askBy :: forall rt x v. RunRt rt x => (Record x -> v) -> Run' rt x v
-ctxR'askBy f = thenableR'ask <#> js_ctx_at f
 
 foreign import js_ctx_atSym :: forall x a. String -> Ctx x -> a
 
@@ -139,12 +150,9 @@ ctx'setAt
   -> Ctx xa
 ctx'setAt = js_ctx_setAtSym (reflectSymbol (Proxy @p))
 
-ctxMapAdapter :: forall x a. (Record x -> a) -> (Ctx x -> a)
-ctxMapAdapter = unsafeCoerce
-
 ctxR'askAt
   :: forall @p rt v x' x. ConsSymbol p v x' x => RunRt rt x => Run' rt x v
-ctxR'askAt = ctxR'askBy (Rec.get (Proxy @p))
+ctxR'askAt = thenableR'ask <#> ctx'getAt @p
 
 foreign import data CtxPartial :: Type
 
@@ -165,10 +173,7 @@ ctxRrunPartial
   -> Run' rt x a
   -> Run' rt x' a
 ctxRrunPartial xPartial m = do
-  ctx <- thenableR'ask
-  let cLim = js_ctx_stackSize ctx
-  res <- js_ctx_initReaderAt ctx xPartial m
-  js_ctx_completeReaderAt cLim ctx $ pure res
+  js_ctx_initReaderAt xPartial m
 
 ctxR'runAt
   :: forall @p rt v x' x a
@@ -198,11 +203,9 @@ ctxE'runAt
   => Run' rt x a
   -> Run' rt x' (Either e a)
 ctxE'runAt m = do
-  let symK = reflectSymbol (Proxy @p)
-  exc <- thenableR'ask <#> js_ctx_mkExceptAt
+  exc <- unsafeRunEffM js_ctx_mkExceptAt
   ctxR'runAt @p exc do
-    r <- thenableR'ask
-    mapL (js_ctx_unwrapErrorAt symK r) <$> thenableR'try m
+    mapL (js_ctx_unwrapErrorAt exc) <$> thenableR'try m
 
 ctxE'mapAt
   :: forall @p @e' @e rt x'' x' x a
@@ -240,29 +243,17 @@ ctxA'adapt
   :: forall x x' a. (RunS x a -> RunS x' a) -> (RunA x a -> RunA x' a)
 ctxA'adapt = unsafeCoerce
 
-foreign import js_ctx_stackSize :: forall x. Ctx x -> Int
-
 foreign import js_ctx_initReaderAt
   :: forall rt x' x a
-   . Ctx x'
-  -> CtxPartial
+   . CtxPartial
   -> Run' rt x a
   -> Run' rt x' a
 
-foreign import js_ctx_completeReaderAt
-  :: forall rt x a
-   . Int
-  -> Ctx x
-  -> Run' rt x a
-  -> Run' rt x a
-
-foreign import js_ctx_at :: forall x v. (Record x -> v) -> Ctx x -> v
-
 foreign import js_ctx_mkExceptAt
-  :: forall x e. Ctx x -> Ctx'Except e
+  :: forall x e. Effect (Ctx'Except e)
 
 foreign import js_ctx_unwrapErrorAt
-  :: forall x e. String -> Ctx x -> JsError -> e
+  :: forall e. Ctx'Except e -> JsError -> e
 
 foreign import js_ctx_throwAt :: forall e x a. String -> e -> Ctx x -> a
 
@@ -287,10 +278,51 @@ foreign import js_ctx_clone
 
 foreign import data XExtractable :: Row Type -> Type
 
+class
+  UnionToRL
+    (xi :: Row Type)
+    (xo :: Row Type)
+    (xoRL :: RL.RowList Type)
+    (xn :: Row Type)
+  | xi xoRL xo -> xn
+
+instance UnionToRL xo xo xoRL xo
+else instance
+  ( UnionToRL xi xoTail xoRLTail xn
+  , IsSymbol p
+  , Cons p v xoTail xo
+  ) =>
+  UnionToRL xi xo (RL.Cons p v xoRLTail) xn
+
+class UnionToConsRL xi xiRL xo xoRL xnRL xn | xi xiRL xo xoRL xnRL -> xn
+
+instance
+  ListToRow xnRL xn =>
+  UnionToConsRL xo RL.Nil xo RL.Nil xnRL xn
+else instance
+  ListToRow xnRL xn =>
+  UnionToConsRL xo (RL.Cons p v xoRL) xo (RL.Cons p v xoRL) xnRL xn
+else instance
+  ( Cons p v xoTail xo
+  , UnionToConsRL xi xiRL xoTail xoTailRL (RL.Cons p v xnRL) xn
+  ) =>
+  UnionToConsRL xi xiRL xo (RL.Cons p v xoTailRL) xnRL xn
+
+class
+  UnionTo
+    (xi :: Row Type)
+    (xo :: Row Type)
+    (xn :: Row Type)
+  | xi xo -> xn
+
+instance UnionTo xo xo xo
+else instance Union xn xi xo => UnionTo xi xo xn
+
 ctx'clone
   :: forall rt @xc x' x
-   . Union xc x' x
-  => RunRt rt x
+   . RunRt rt x
+  => Union x' xc x
+  -- => UnionTo xc x x'
   => XExtractable xc
   -> Run' rt x (XExtracted xc)
 ctx'clone cl = thenableR'ask <#> js_ctx_clone cl

@@ -54,7 +54,7 @@ provideHistory locUrl toTitleOr_ urlStateToDom = do
       doc <- DOM.xDocument
       win <- DOM.xWindow
       let mkUrlState = UrlSt.mk toTitleOr_ <$> DOM.xLocationUrl
-      let xUpUrl = XD.domEff'do <<< setUrlState =<< mkUrlState
+      let xUpUrl = x'do <<< setUrlState =<< mkUrlState
       let { pushState, popState, click } = eventType
       runner <- XD.dom'getRunner
       let deferring = runner'mkDeferred runner
@@ -72,7 +72,7 @@ provideHistory locUrl toTitleOr_ urlStateToDom = do
                 whenNot (urlState == newUrl) do
                   DOM.xPushState href newUrl.titleOr_
                   whenJust newUrl.titleOr_ DOM.xSetDocumentTitle
-                  XD.domEff'do $ setUrlState newUrl
+                  x'do $ setUrlState newUrl
       pure $ d'pop *> d'push *> d'click
     urlStateToDom urlState
 

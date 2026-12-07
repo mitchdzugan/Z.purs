@@ -4,10 +4,16 @@ import Node.Z.Prelude
 
 import Data.Lens (to)
 import Debug (traceM)
+import Prim.Row as Row
+import Prim.RowList (class RowToList, Cons, Nil, RowList)
+import Prim.RowList as RL
 import Record (union)
+import Type.RowList (class ListToRow)
 import Unsafe.Coerce (unsafeCoerce)
+import Z.XDom2.Core (MDom, dom'withAdapter)
 import Z.Z.Core (class SymbolEquals)
 import Z.Z.Define.Core (defintion'uuid)
+import Z.Z.Define.Default (class Def'Default, defDefault)
 import Z.Z.Define.Generic
   ( X
   , X_
@@ -35,7 +41,6 @@ import Z.Z.Run2
   ( RunA
   , RunS
   , XExtractable
-  , ctx'clone
   , ctx'expand
   , ctx'expandSync
   , ctxA'run
@@ -53,10 +58,7 @@ import Z.Z.ThenableR2
   , thenableR'sync
   , thenableR'try
   )
-import Z.Z.X2.Core
-  ( unionCloners
-  , xClone
-  )
+import Z.Z.X2.Core (xExtract, xExtractFrom, xExtractable, xExtractable'union)
 import Z.Z.X2.Export
   ( _xThrow
   , xEval
@@ -71,7 +73,7 @@ import Z.Z.X2.Export
 
 useCloner
   :: forall x. XExtractable x -> XExtractable (a :: Int | x)
-useCloner = unionCloners @(a :: Int)
+useCloner = xExtractable'union @(a :: Int)
 
 main :: Effect Unit
 main = do
@@ -104,7 +106,7 @@ main = do
     traceM ".............................................."
     traceM "... ASYNC ...................................."
     traceM ".............................................."
-    nextRes <- mapL ((<>) "...") <$> xTry @X_ @String do _xThrow @X_ "asdfasdf"
+    nextRes <- mapL ((<>) "...") <$> xTry @X_ @String do _xThrow @X_ "aasdf"
     traceM { nextRes }
     ctxR'runAt @"a" 123 do
       v <- ctx'expandSync (pure 1 :: RunS () Int)
@@ -121,7 +123,7 @@ main = do
   pure $ ctxS'run do
     let initials = { s: { a: 4444 }, r: { a: 55555 } }
     xRes <- xExec @{ s :: XRef { a :: Int }, r :: { a :: Int } } initials do
-      cloned <- xClone @(s :: XRef { a :: Int }, r :: { a :: Int })
+      let cloned = xExtractable @(s :: XRef { a :: Int }, r :: { a :: Int })
       traceM "... Generics ...................................."
       r <- self @"r"
       s <- self @"s"
@@ -160,15 +162,24 @@ main = do
       traceM { preAlt, postAlt }
       pure unit
     xRunR @"b" 1 $ xRunR @"a" 2 $ xRunR @"a" 3 $ xRunR @"a" 4 do
-      cloners <- xClone @(b :: Int, a :: Int, a :: Int)
-      extract <- ctx'clone @(b :: Int, a :: Int, a :: Int) cloners
-      let
-        ranV = ctxS'runFrom extract do
-          a <- self @"a"
-          b <- self @"b"
-          traceM { a }
-          pure $ "A:[ " <> show (a + 1) <> " ]  <|>  B:[ " <> show b <> " ]"
-      traceM { ranV }
+      xEval @"b" @(XRef Int) 2 do
+        let
+          extractable = xExtractable'union @()
+            $ xExtractable @(b :: XRef Int, a :: Int, a :: Int, b :: Int)
+        extract1 <- xExtractFrom extractable
+        -- extract1 <- xExtract @(b :: XRef Int, a :: Int, a :: Int)
+        let
+          ranV1 = ctxS'runFrom extract1 do
+            a <- self @"a"
+            b <- self @"b"
+            traceM { a }
+            pure $ "A:[ " <> show (a + 1) <> " ]  <|>  B:[ " <> show b <> " ]"
+          ranV2 = ctxS'runFrom extract1 do
+            a <- self @"a"
+            b <- self @"b"
+            traceM { a }
+            pure $ "A:[ " <> show (a + 1) <> " ]  <|>  B:[ " <> show b <> " ]"
+        traceM { ranV1, ranV2 }
   traceM $ "-------  DONE   ---   alter   ------------------------"
   traceM $ self { a: 23 }
   traceM $ over' @"a" inc $ assign { a: 267 } { a: 23 }
@@ -189,3 +200,78 @@ type IFn = DefL'InstFn
 
 traceThing :: forall m. Monad m => { a :: Int, b :: String } -> m Unit
 traceThing = traceM
+
+tu
+  :: forall @xn xi xo a
+   . Union xn xi xo
+  => Def'Default (Record xn)
+  => (Record xo -> a)
+  -> Record xi
+  -> a
+tu f ri = f (union defDefault ri)
+
+tug :: forall xn xi a. (Record (a :: Int | xi) -> a) -> Record xi -> a
+tug = tu @(a :: Int)
+
+foreign import data RLRecord :: RL.RowList Type -> Type
+
+toRLRecord :: forall x xRL. ListToRow xRL x => Record x -> RLRecord xRL
+toRLRecord = unsafeCoerce
+
+ofRLRecord :: forall x xRL. ListToRow xRL x => RLRecord xRL -> Record x
+ofRLRecord = unsafeCoerce
+
+tuRL
+  :: forall xn xi xo @xnRL xiRL xoRL a
+   . UnionToRL xiRL xoRL xnRL
+  => ListToRow xnRL xn
+  => ListToRow xiRL xi
+  => ListToRow xoRL xo
+  => Union xn xi xo
+  => Def'Default (Record xn)
+  => (RLRecord xoRL -> a)
+  -> RLRecord xiRL
+  -> a
+tuRL f ri = f (toRLRecord $ (union (defDefault @(Record xn)) $ ofRLRecord ri))
+
+class UnionToRL xi xo xn | xi xo -> xn
+
+tugRL
+  :: forall xiRL xi a
+   . ListToRow xiRL xi
+  => (RLRecord (RL.Cons "a" Int xiRL) -> a)
+  -> RLRecord xiRL
+  -> a
+tugRL = tuRL
+
+instance UnionToRL xo xo RL.Nil
+else instance
+  UnionToRL xi xoTail xnTail =>
+  UnionToRL xi (RL.Cons p v xoTail) (RL.Cons p v xnTail)
+
+class UseRLRecord rowRL row | rowRL -> row where
+  useRLRecord :: forall a. (Record row -> a) -> RLRecord rowRL -> a
+
+instance
+  ( UseRLRecord rowRLTail rowTail
+  , ConsSymbol p v rowTail row
+  ) =>
+  UseRLRecord (RLCons p v rowRLTail) row where
+  useRLRecord = unsafeCoerce
+else instance UseRLRecord (RLRow x) x where
+  useRLRecord = unsafeCoerce
+else instance UseRLRecord RLNil () where
+  useRLRecord = unsafeCoerce
+
+useRLRec :: forall x. RLRecord (RLCons "a" Int (RLRow x)) -> Int
+useRLRec = useRLRecord _.a
+
+foreign import data RLCons :: forall k. Symbol -> Type -> k -> RL.RowList Type
+foreign import data RLNil :: RL.RowList Type
+foreign import data RLRow :: Row Type -> RL.RowList Type
+
+domMTest :: forall dx x. MDom dx x Int
+domMTest = do
+  -- dom'withAdapter (xRunR @"a" 123) do
+  --  ctxR'askAt @"a"
+  pure 1

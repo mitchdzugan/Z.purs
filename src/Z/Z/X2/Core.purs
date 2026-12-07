@@ -19,6 +19,7 @@ module Z.Z.X2.Core
   , T'xExec
   , T'xRun
   , XAt
+  , XPermit(..)
   , XReader
   , XXParam
   , XXResult
@@ -31,6 +32,8 @@ module Z.Z.X2.Core
   , class Def'MkM
   , class RWTag'CanRead
   , class RWTag'CanWrite
+  , class UnionToConsRL
+  , class Union_To
   , class XClone
   , class XConsable
   , class XFreezable
@@ -41,22 +44,27 @@ module Z.Z.X2.Core
   , class XSym
   , cloneMImpl
   , freezeMImpl
-  , getCloners
   , mkMImpl
-  , unionCloners
   , xCall
-  , xClone
   , xCloneImpl
   , xConsableEval
+  , xDo
   , xEval
   , xEval_
   , xExec
   , xExec_
+  , xExtract
+  , xExtractFrom
+  , xExtractable
+  , xExtractable'union
+  , xExtractable'unionTo
+  , xExtractableUnionTo
   , xFreezableImpl
   , xFreeze
   , xFreezeImpl
   , xInstFn
   , xMkImpl
+  , xPermit
   , xRun
   , xRunR
   , xRunRMerged
@@ -65,12 +73,11 @@ module Z.Z.X2.Core
 
 import Z.Z.X2.UtilPrelude
 
-import Data.Lens (Forget, view)
+import Data.Lens (view)
 import Debug (traceM)
 import Prim.RowList as RL
-import Unsafe.Coerce (unsafeCoerce)
+import Type.RowList (class ListToRow)
 import Z.EXTERNAL.BARLOW.Barlow (barlow)
-import Z.Z.Run2 (Ctx, XExtractable, ctxR'askBy)
 import Z.Z.ThenableR2 (thenableR'ask)
 
 type Run x = RunS x
@@ -159,42 +166,89 @@ instance
     traceM { mkCloner: reflectSymbol (Proxy @p) }
     pure $ xCloneImpl @focus >>> unsafePerformEffect
 
-foreign import js_ctx_toCloners :: forall xcl xs. Record xcl -> XExtractable xs
+foreign import js_xExtractable_mk
+  :: forall xcl xs. Record xcl -> XExtractable xs
 
-toCloners
-  :: forall @xs xsNub xsNubRL xcl xclRL
-   . RowMRecordMap Rec''XCloneX xsNub xsNubRL Unit Identity xcl xclRL
-  => Nub xs xsNub
-  => Record xcl
-  -> XExtractable xs
-toCloners = js_ctx_toCloners
-
-xClone
-  :: forall @xs x xsNub xsNubRL xcl xclRL x'
-   . RowMRecordMap Rec''XCloneX xsNub xsNubRL Unit Identity xcl xclRL
-  => Nub xs xsNub
-  => Union xs x' x
-  => RunFn x (XExtractable xs) T'id
-xClone = pure $ getCloners @xs
-
-getCloners
+xExtractable
   :: forall @xs xsNub xsNubRL xcl xclRL
    . RowMRecordMap Rec''XCloneX xsNub xsNubRL Unit Identity xcl xclRL
   => Nub xs xsNub
   => XExtractable xs
-getCloners = toCloners $ unwrap (rowRec @Rec''XCloneX @xsNub unit)
+xExtractable = js_xExtractable_mk $ unwrap (rowRec @Rec''XCloneX @xsNub unit)
 
-foreign import js_ctx_unionCloners
+foreign import js_xExtractable_union
   :: forall x1 x2 xu. XExtractable x1 -> XExtractable x2 -> XExtractable xu
 
-unionCloners
+class UnionToConsRL xi xiRL xo xoRL xnRL xn | xi xiRL xo xoRL xnRL -> xn
+
+instance
+  ListToRow xnRL xn =>
+  UnionToConsRL xo RL.Nil xo RL.Nil xnRL xn
+else instance
+  ListToRow xnRL xn =>
+  UnionToConsRL xo (RL.Cons p v xoRL) xo (RL.Cons p v xoRL) xnRL xn
+else instance
+  ( Cons p v xoTail xo
+  , UnionToConsRL xi xiRL xoTail xoTailRL (RL.Cons p v xnRL) xn
+  ) =>
+  UnionToConsRL xi xiRL xo (RL.Cons p v xoTailRL) xnRL xn
+
+class
+  Union_To
+    (xi :: Row Type)
+    (xo :: Row Type)
+    (xn :: Row Type)
+  | xi xo -> xn where
+  xExtractableUnionTo :: XExtractable xi -> XExtractable xo
+
+instance
+  ( RL.RowToList xi xiRL
+  , RL.RowToList xo xoRL
+  , UnionToConsRL xi xiRL xo xoRL RL.Nil xn
+  , Nub xn xnn
+  , RowMRecordMap Rec''XCloneX xnn xnnRL Unit Identity xc xcRL
+  ) =>
+  Union_To xi xo xn where
+  xExtractableUnionTo = js_xExtractable_union (xExtractable @xn)
+
+xExtractable'union
   :: forall x1 @x2 x2n x2nRL x2c x2cRL xu
    . RowMRecordMap Rec''XCloneX x2n x2nRL Unit Identity x2c x2cRL
   => Nub x2 x2n
   => Union x2 x1 xu
+  -- => UnionTo x1 xu x2
   => XExtractable x1
   -> XExtractable xu
-unionCloners cl1 = js_ctx_unionCloners (getCloners @x2) cl1
+xExtractable'union cl1 = js_xExtractable_union (xExtractable @x2) cl1
+
+xExtractable'unionTo
+  :: forall x1 @x2 x2n x2nRL x2c x2cRL xu
+   . RowMRecordMap Rec''XCloneX x2n x2nRL Unit Identity x2c x2cRL
+  => Nub x2 x2n
+  -- => Union x2 x1 xu
+  => UnionTo x1 xu x2
+  => XExtractable x1
+  -> XExtractable xu
+xExtractable'unionTo cl1 = js_xExtractable_union (xExtractable @x2) cl1
+
+xExtractFrom
+  :: forall rt xc @x' @x
+   . RunRt rt x
+  => Union x' xc x
+  -- => UnionTo xc x x'
+  => XExtractable xc
+  -> Run' rt x (XExtracted xc)
+xExtractFrom cl = ctx'clone cl
+
+xExtract
+  :: forall rt @xc x' x xcNub xcNubRL xcl xclRL
+   . RowMRecordMap Rec''XCloneX xcNub xcNubRL Unit Identity xcl xclRL
+  => Union x' xc x
+  -- => UnionTo xc x x'
+  => Nub xc xcNub
+  => RunRt rt x
+  => Run' rt x (XExtracted xc)
+xExtract = ctx'clone (xExtractable @xc)
 
 -------------------------------------------------------------------
 
@@ -454,6 +508,22 @@ type T'xRunRMerged =
 
 xRunRMerged :: T'xRunRMerged
 xRunRMerged = ctxR'runMerged
+
+-----------------------------------------
+
+newtype XPermit = XPermit Unit
+
+xPermit
+  :: forall @p psym x' x a
+   . ConsXSym p psym XPermit x' x
+  => RunRowMw x x' a a T'id
+xPermit = xRunR @p (XPermit unit)
+
+xDo
+  :: forall @effAt effAtLns x a
+   . ConstructBarlow'Get' effAt effAtLns (Ctx x) XPermit
+  => RunFn x a $-> Eff'At effAt a
+xDo = unsafeRunEffM <<< unwrap
 
 -----------------------------------------
 

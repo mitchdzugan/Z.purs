@@ -86,7 +86,8 @@ import Z.Z.It
 import Z.Z.Json.Decode (class XDecodeJson, xDecodeJson)
 import Z.Z.Util (arr'first)
 import Z.Z.X2.Export
-  ( class Def'FreezeM
+  ( class Def'CloneM
+  , class Def'FreezeM
   , class Def'MkM
   , class RWTag'CanRead
   , class RWTag'CanWrite
@@ -513,6 +514,9 @@ instance Concatable w => Def'FreezeM (Eff'Writer w) Effect w where
     ws <- arr'concatMaybes <$> forM (arr'range 0 size) \i ->
       instRWCallImpl @RWTag'R @DefL'Lookup i effD
     pure $ foldCat ws
+
+instance Concatable w => Def'CloneM (Eff'Writer w) Effect where
+  cloneMImpl _ = wrap <$> eff'dict'new @Int @w
 
 instance
   ( Def'RWProperty rw property (Eff'Dict Int w) res

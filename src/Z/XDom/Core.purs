@@ -43,7 +43,6 @@ module Z.XDom.Core
   , dom'button_
   , dom'div
   , dom'div_
-  , dom'do
   , dom'element
   , dom'getRunner
   , dom'getSelf
@@ -73,7 +72,6 @@ module Z.XDom.Core
   , dom'withNewRef
   , dom'withNewState
   , domEff'async
-  , domEff'do
   , domEff'doc'pxPerRem
   , domEff'el'blur
   , domEff'el'boundingRect
@@ -270,12 +268,6 @@ renderMEl :: forall dx x. Self dx x -> MDom dx x Unit -> ReactEl
 renderMEl self = js_renderFragment <<< renderM self
 
 --------------------------------------------------------------------------------
-
-domEff'do :: forall x a. Eff'At "domEff" a -> RunS (DomEffPermit x) a
-domEff'do = x'do
-
-dom'do :: forall x a. Eff'At "dom" a -> RunS (DomPermit x) a
-dom'do = x'do
 
 dom'getSelf :: forall dx x x'. SELF'x dx x x' @*-> Self dx x
 dom'getSelf = x'extract @"self"

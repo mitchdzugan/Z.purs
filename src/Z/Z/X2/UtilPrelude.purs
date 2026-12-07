@@ -242,12 +242,17 @@ import Z.Z.Row
   ) as M
 import Z.Z.Run2
   ( class RunRt
+  , class UnionTo
+  , Ctx
   , Ctx'Except
   , Run'
   , RunA
   , RunFn
   , RunRowMw
   , RunS
+  , XExtractable
+  , XExtracted
+  , ctx'clone
   , ctxE'mapAt
   , ctxE'runAt
   , ctxExc'throw
@@ -259,6 +264,7 @@ import Z.Z.ThenableR2
   ( Tag'Sync
   , async'fromEff
   , async'fromEffPromise
+  , thenableR'ask
   , thenableR'fromSync
   ) as M
 import Z.Z.Variant (class IsVariant, var'inj) as M

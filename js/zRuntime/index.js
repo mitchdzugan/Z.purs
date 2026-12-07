@@ -1,20 +1,7 @@
-export function RefLookup(src = {}) {
-  const res = {};
-  for (const k in src) {
-    res[k] = [src[k]];
-  }
-  return res;
-}
+export * from "./Incremental.js";
 
-export function pureUnion(rl1, rl2) {
-  const ProxySpec = {
-    get: (store, k) => {
-      console.log("from @dz-ssbm/z-purs");
-      console.log({ store, k });
-      return (store[k] = store[k] || rl1[k] || rl2[k]);
-    },
-  };
-  return new Proxy({}, ProxySpec);
+export function pureUnion(r1, r2) {
+  return new Proxy({}, { get: (st, k) => (st[k] = st[k] || r1[k] || r2[k]) });
 }
 
 export function curry(f) {

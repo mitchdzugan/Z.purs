@@ -59,6 +59,7 @@ module Z.Z.Define.Generic
   , pushAt
   , remove
   , replace
+  , say
   , self
   , set
   , set'
@@ -371,9 +372,15 @@ pushAt
 pushAt = curry (gStateInstFn'call @gFin @DefM'PushAt)
 
 push
-  :: forall @gFinP gFin it v
-   . GStateFn gFinP gFin DefM'PushAt (AtHoleParam it) v $-> it
+  :: forall @gFinP gFin el v
+   . GStateFn gFinP gFin DefM'PushAt (AtHoleParam el) v $-> el
 push = pushAt @gFinP _0
+
+say
+  :: forall @gFinP gFin el ap v
+   . Applicative ap
+  => GStateFn gFinP gFin DefM'PushAt (AtHoleParam (ap el)) v $-> el
+say = push @gFinP <<< pure
 
 ----------------------
 

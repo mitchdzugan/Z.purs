@@ -1,7 +1,6 @@
 module Z.XDom2.X
-  ( AttrW'
+  ( XAttrW'
   , XXAttrW
-  , X'AttrW
   , attrW'addAttr
   , attrW'addClassname
   , attrW'addStyle
@@ -23,36 +22,34 @@ type XXAttrW fx =
   , attrs :: XXDict String JsAny fx
   }
 
-type X'AttrW = XXAttrW XXx
+type XAttrW' = XXAttrW XXx
 
-type P'AttrW = XXAttrW XXResult
+type XAttrW x = (attrW :: XAttrW' | x)
 
-type AttrW' x = (attrW :: X'AttrW | x)
+attrW'run :: forall x a. Run (XAttrW x) a -> Run x (a /\ ElProps)
+attrW'run m = ffmap attrW'results $ xRun_ @"attrW" m
 
-attrW'run :: forall x a. Run (AttrW' x) a -> Run x (a /\ ElProps)
-attrW'run m = ffmap attrW'results $ xRun_ @"attrW" @X'AttrW m
-
-attrW'exec :: forall x. Run (AttrW' x) Unit -> Run x ElProps
+attrW'exec :: forall x. Run (XAttrW x) Unit -> Run x ElProps
 attrW'exec m = attrW'run m <#> snd
 
-attrW'resetClassnames :: forall x. Run (AttrW' x) Unit
+attrW'resetClassnames :: forall x. Run (XAttrW x) Unit
 attrW'resetClassnames = clear @"attrW.cn"
 
-attrW'resetStyles :: forall x. Run (AttrW' x) Unit
+attrW'resetStyles :: forall x. Run (XAttrW x) Unit
 attrW'resetStyles = clear @"attrW.styles"
 
-attrW'addAttr :: forall x. String -> JsAny -> Run (AttrW' x) Unit
+attrW'addAttr :: forall x. String -> JsAny -> Run (XAttrW x) Unit
 attrW'addAttr = insert @"attrW.attrs"
 
-attrW'addClassname :: forall x. String -> Run (AttrW' x) Unit
+attrW'addClassname :: forall x. String -> Run (XAttrW x) Unit
 attrW'addClassname s = push @"attrW.cn" [ s ]
 
-attrW'addStyle :: forall x. String -> String -> Run (AttrW' x) Unit
+attrW'addStyle :: forall x. String -> String -> Run (XAttrW x) Unit
 attrW'addStyle = insert @"attrW.styles"
 
 ------------------------------------------------------------
 
-attrW'results :: P'AttrW -> ElProps
+attrW'results :: XXAttrW XXResult -> ElProps
 attrW'results { cn, styles, attrs } = obj'collect allAttrs
   where
   fullCn = str'joinWith " " cn
