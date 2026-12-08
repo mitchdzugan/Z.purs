@@ -14,13 +14,8 @@ import Z.XDom2.Internal
   )
 import Z.XDom2.X (XAttrW')
 import Z.Z.Run2
-  ( class UnionTo
-  , Future
-  , XExtractable
-  , XExtracted
+  ( XExtractable
   , ctx'contract
-  , ctx'expand
-  , ctxA'runFrom
   , ctxS'runFrom
   )
 import Z.Z.X.Method (x'add)

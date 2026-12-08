@@ -11,13 +11,7 @@ module Z.Z.Eff.Ref
 import Prelude
 
 import Effect (Effect)
-import Z.Z.Define.Instance
-  ( class Def'RWMethod
-  , class Def'RWProperty
-  , DefL'Assign
-  , DefL'Self
-  )
-import Z.Z.X2.Export
+import Z.Z.Define.Effect
   ( class Def'CloneM
   , class Def'FreezeM
   , class Def'MkM
@@ -25,8 +19,14 @@ import Z.Z.X2.Export
   , class RWTag'CanWrite
   , EffReader'RW
   , EffReader'W
-  , XXType
   )
+import Z.Z.Define.Instance
+  ( class Def'RWMethod
+  , class Def'RWProperty
+  , DefL'Assign
+  , DefL'Self
+  )
+import Z.Z.X2.Export (XXType)
 
 foreign import data Eff'Ref :: forall k. k -> Type
 

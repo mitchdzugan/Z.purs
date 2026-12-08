@@ -32,6 +32,15 @@ import Z.Z.Core
   )
 import Z.Z.Defaultable (class Generable, GDefault)
 import Z.Z.Define.Default (class Def'Default)
+import Z.Z.Define.Effect
+  ( class Def'CloneM
+  , class Def'FreezeM
+  , class Def'MkM
+  , class RWTag'CanRead
+  , class RWTag'CanWrite
+  , EffReader'RW
+  , RWTag'R
+  )
 import Z.Z.Define.Generic (addAt, entriesAt, lookup, sizeAt)
 import Z.Z.Define.Instance
   ( class Def'Method
@@ -85,16 +94,7 @@ import Z.Z.It
   )
 import Z.Z.Json.Decode (class XDecodeJson, xDecodeJson)
 import Z.Z.Util (arr'first)
-import Z.Z.X2.Export
-  ( class Def'CloneM
-  , class Def'FreezeM
-  , class Def'MkM
-  , class RWTag'CanRead
-  , class RWTag'CanWrite
-  , EffReader'RW
-  , RWTag'R
-  , XXType
-  )
+import Z.Z.X2.Export (XXType)
 
 toInternal :: forall k. IdentP k => k -> Array { s :: String, k :: JsAny }
 toInternal k = identP'els @k k <#> \i -> { s: ident'key i, k: id'jsVal i }

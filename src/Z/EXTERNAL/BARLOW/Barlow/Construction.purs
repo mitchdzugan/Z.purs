@@ -24,7 +24,9 @@ import Z.EXTERNAL.BARLOW.Barlow.Types
   , TNil
   )
 import Z.Z.Core (class ConsSymbol)
-import Z.Z.Run2 (Ctx, ctx'getAt, ctx'setAt)
+import Z.Z.PartialRow (class PConsSym)
+import Z.Z.Run2 (Ctx, ctx'getAt, ctx'setAt) as R2
+import Z.Z.Run3 (Ctx, ctx'getAt, ctx'setAt) as R3
 
 -- Typeclass for constructing a barlow lenses from a typelevel list and an input type.
 class ConstructBarlow (lenses :: TList) p s t a b | lenses s -> t a b where
@@ -80,8 +82,17 @@ else instance
   , Row.Cons sym b rc y
   , Strong p
   ) =>
-  ConstructBarlow (TCons (RecordField sym) TNil) p (Ctx x) (Ctx y) a b where
-  constructBarlow _ = lens (ctx'getAt @sym) (ctx'setAt @sym)
+  ConstructBarlow (TCons (RecordField sym) TNil) p (R2.Ctx x) (R2.Ctx y) a b where
+  constructBarlow _ = lens (R2.ctx'getAt @sym) (R2.ctx'setAt @sym)
+-- Nil instance for Ctx selector
+else instance
+  ( IsSymbol sym
+  , PConsSym sym a rc x
+  , PConsSym sym b rc y
+  , Strong p
+  ) =>
+  ConstructBarlow (TCons (RecordField sym) TNil) p (R3.Ctx x) (R3.Ctx y) a b where
+  constructBarlow _ = lens (R3.ctx'getAt @sym) (R3.ctx'setAt @sym @b @a)
 -- Cons instance for question mark
 else instance
   ( ConstructBarlow rest p restA restB a b
@@ -169,6 +180,17 @@ else instance
   , Row.Cons sym restB thru ry
   , Strong p
   ) =>
-  ConstructBarlow (TCons (RecordField sym) rest) p (Ctx rx) (Ctx ry) a b where
-  constructBarlow _ = lens (ctx'getAt @sym) (ctx'setAt @sym) <<< constructBarlow
-    (Proxy :: Proxy rest)
+  ConstructBarlow (TCons (RecordField sym) rest) p (R2.Ctx rx) (R2.Ctx ry) a b where
+  constructBarlow _ = lens (R2.ctx'getAt @sym) (R2.ctx'setAt @sym)
+    <<< constructBarlow (Proxy :: Proxy rest)
+else instance
+  ( IsSymbol sym
+  , ConstructBarlow rest p restA restB a b
+  , PConsSym sym restA thru rx
+  , PConsSym sym restB thru ry
+  , Strong p
+  ) =>
+  ConstructBarlow (TCons (RecordField sym) rest) p (R3.Ctx rx) (R3.Ctx ry) a b where
+  constructBarlow _ =
+    lens (R3.ctx'getAt @sym @restA) (R3.ctx'setAt @sym @restB @restA)
+      <<< constructBarlow (Proxy :: Proxy rest)
