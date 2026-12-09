@@ -37,6 +37,7 @@ import Z.Z.ThenableR2
   , thenableR'ask
   , thenableR'runAsync
   )
+import Z.Z.X2.Core (XRecord)
 import Z.Z.X2.Export (xEval_, xExec)
 
 {-
@@ -208,10 +209,11 @@ main = do
       assign @"s" 111
     traceM { tmp }
     res <- xExec @"r"
-      @{ b :: XRef String, c :: XDict Int String }
+      @(XRecord (b :: XRef String, c :: XDict Int String))
       { b: "xD", c: [] }
       do
-        assign @"r.b" "=P"
+        assign @"r!b" "=P"
+        {-}
         addAt @"r.c" _0 [ 4 /\ "d" ]
         assign @"r.c" $ dict'collect [ 1 /\ "a", 2 /\ "b" ]
         delete @"r.c" 2
@@ -224,6 +226,8 @@ main = do
         traceM { v1, v2, v3, v4 }
         traceM { entries }
         testRun >>= traceM
+        -}
+        pure unit
     traceM $ (/\) res.c res.b
     xEval_ @"hm" @(XDict (Int /\ String /\ Boolean) String) do
       add @"hm"

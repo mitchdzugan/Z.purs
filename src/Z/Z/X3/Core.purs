@@ -19,7 +19,7 @@ module Z.Z.X3.Core
   , class ConsXSym
   , class PNubbed
   , class XClone
-  , class XConsable
+  , class XConsableEval
   , class XFreeze
   , class XInstFn
   , class XMethod
@@ -274,30 +274,30 @@ class
 
 instance (XSym p psym, PConsSym psym v x' x) => ConsXSym p psym v x' x
 
-class XConsable
+class XConsableEval
   :: forall k1 k2. k1 -> k2 -> PartialRow -> PartialRow -> Type -> Constraint
-class XConsable xkspec xvspec x' x param | xkspec xvspec x' -> x param where
+class XConsableEval xkspec xvspec x' x param | xkspec xvspec x' -> x param where
   xConsableEval :: forall a. RunRowMw x x' a a $-> param
 
 instance
   ( PUnionRows xNew x' x
   , XMk (Record xNew) param
   ) =>
-  XConsable (Record xNew) _xvspec x' x param where
+  XConsableEval (Record xNew) _xvspec x' x param where
   xConsableEval param m =
     unsafeRunEffM (xMkImpl @(Record xNew) param) >>= \v -> ctxR'runMerged v m
 else instance
   ( XSym xkspec p
   , XMk v param
   ) =>
-  XConsable xkspec v x (PCons p v x) param where
+  XConsableEval xkspec v x (PCons p v x) param where
   xConsableEval param m =
     unsafeRunEffM (xMkImpl @v param) >>= \v -> ctxR'runAt @p v m
 
 type T'xEval :: forall k1 k2. (Type -> Type -> Type) -> k2 -> k1 -> Type
 type T'xEval finT v p =
   forall x' x param a
-   . XConsable p v x' x param
+   . XConsableEval p v x' x param
   => RunRowMw x x' a a (finT param)
 
 xEval
@@ -327,7 +327,7 @@ type T'useDefault param res = Def'Default param => res
 type T'xRun :: forall k1 k2. (Type -> Type -> Type) -> k1 -> k2 -> Type
 type T'xRun finT v p =
   forall x' x param frozen a
-   . XConsable p v x' x param
+   . XConsableEval p v x' x param
   -- => XFreezable p x frozen
   => RunRowMw x x' a (a /\ frozen) (finT param)
 
@@ -355,7 +355,7 @@ xFreeze = ctxR'askAtB @p <#> xFreezeImpl @value <#> unsafePerformEffect
 type T'xExec :: forall k. (Type -> Type -> Type) -> Type -> k -> Type
 type T'xExec finT v p =
   forall x' x param frozen
-   . XConsable p v x' x param
+   . XConsableEval p v x' x param
   -- => XFreezable p x frozen
   => RunRowMw x x' Unit frozen (finT param)
 

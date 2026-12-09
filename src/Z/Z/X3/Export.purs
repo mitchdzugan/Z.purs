@@ -3,7 +3,7 @@ module Z.Z.X3.Export (module ModuleReExports) where
 import Z.Z.X3.Core
   ( class ConsXSym
   , class XClone
-  , class XConsable
+  , class XConsableEval
   , class XFreeze
   , class XMethod
   , class XMk

@@ -199,8 +199,7 @@ main = do
   traceM $ defintion'uuid @(IFn DefM'SizeAt (Array String) IdentP'Hole)
   traceM $ defintion'uuid @(IFn DefM'SizeAt (Maybe String) IdentP'Hole)
 
-{- 
--}
+{- -}
 
 type IFn = DefL'InstFn
 

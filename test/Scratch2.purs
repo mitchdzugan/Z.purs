@@ -33,6 +33,13 @@ import Z.Z.Define.Instance
   , DefM'Lookup
   , DefM'SizeAt
   )
+import Z.Z.Define.Monad
+  ( (%-)
+  , (%-/)
+  , (%-\)
+  , (%/)
+  , (%\)
+  )
 import Z.Z.Eff.Dict (Dict, XDict, dict'collect)
 import Z.Z.Eff.Ref (XRef)
 import Z.Z.Id (IdentP'Hole)
@@ -58,7 +65,14 @@ import Z.Z.ThenableR2
   , thenableR'sync
   , thenableR'try
   )
-import Z.Z.X2.Core (xExtract, xExtractFrom, xExtractable, xExtractable'union)
+import Z.Z.X2.Core
+  ( XRecord
+  , xExtract
+  , xExtractFrom
+  , xExtractable
+  , xExtractable'union
+  , (@@/)
+  )
 import Z.Z.X2.Export
   ( _xThrow
   , xEval
@@ -122,34 +136,36 @@ main = do
   traceM $ dict'collect [] # lookup ""
   pure $ ctxS'run do
     let initials = { s: { a: 4444 }, r: { a: 55555 } }
-    xRes <- xExec @{ s :: XRef { a :: Int }, r :: { a :: Int } } initials do
-      let cloned = xExtractable @(s :: XRef { a :: Int }, r :: { a :: Int })
-      traceM "... Generics ...................................."
-      r <- self @"r"
-      s <- self @"s"
-      traceM { r, s }
-      over' @"a" @"s" inc
-      ra <- view' @"a" @"r"
-      sa <- view' @"a" @"s"
-      traceM { ra, sa }
-      xRunRMerged { r: "Hello", q: "q" } do
-        r' <- self @"r"
-        s' <- self @"s"
-        traceM { r', s' }
-      r'' <- self @"r"
-      s'' <- self @"s"
-      traceM { r'', s'' }
-      traceM cloned
-      traceM "^^^ Generics ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+    xRes <- xExec @{ s :: XRef { a :: Int }, r :: { a :: Int } }
+      initials
+      do
+        let cloned = xExtractable @(s :: XRef { a :: Int }, r :: { a :: Int })
+        traceM "... Generics ...................................."
+        r <- self @"r"
+        s <- self @"s"
+        traceM { r, s }
+        over' @"a" @"s" inc
+        ra <- view' @"a" @"r"
+        sa <- view' @"a" @"s"
+        traceM { ra, sa }
+        xRunRMerged { r: "Hello", q: "q" } do
+          r' <- self @"r"
+          s' <- self @"s"
+          traceM { r', s' }
+        r'' <- self @"r"
+        s'' <- self @"s"
+        traceM { r'', s'' }
+        traceM cloned
+        traceM "^^^ Generics ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
     traceM { xRes }
-    xEval @X_ @(XRef Int) 42068 do
+    xRun @X_ @(XRef Int) 42068 %/ do
       update @X_ inc
       updated <- self @X_
       traceM { updated }
     xRunR @"asdf" "asdfasdf" do
       v <- self @"asdf" <#> (<>) "...!!!!!!!.."
       traceM { v }
-    xEval_ @X_ @(XDict String Int) do
+    xRun @X_ @(XDict String Int) %-/ do
       preAlt <- lookup @X_ "sdf"
       --eAlt <- x_ # lookup "sdf"
       --eAlt <- lookup @X_ "sdf"
@@ -162,7 +178,8 @@ main = do
       traceM { preAlt, postAlt }
       pure unit
     xRunR @"b" 1 $ xRunR @"a" 2 $ xRunR @"a" 3 $ xRunR @"a" 4 do
-      xEval @"b" @(XRef Int) 2 do
+      --`(@@/) @"b" @(XRef Int)` do
+      2 `(@@/) @"b" @(XRef Int)` do
         let
           extractable = xExtractable'union @()
             $ xExtractable @(b :: XRef Int, a :: Int, a :: Int, b :: Int)

@@ -13,6 +13,7 @@ module Z.XDom2.X
 import Z.XDom2.InternalPrelude
 
 import Z.XDom2.Internal (ElProps)
+import Z.Z.X2.Core (XRecord)
 
 ------------------------------------------------------------
 
@@ -22,7 +23,11 @@ type XXAttrW fx =
   , attrs :: XXDict String JsAny fx
   }
 
-type XAttrW' = XXAttrW XXx
+type XAttrW' = XRecord
+  ( cn :: XWriter (Array String)
+  , styles :: XDict String String
+  , attrs :: XDict String JsAny
+  )
 
 type XAttrW x = (attrW :: XAttrW' | x)
 
@@ -33,19 +38,19 @@ attrW'exec :: forall x. Run (XAttrW x) Unit -> Run x ElProps
 attrW'exec m = attrW'run m <#> snd
 
 attrW'resetClassnames :: forall x. Run (XAttrW x) Unit
-attrW'resetClassnames = clear @"attrW.cn"
+attrW'resetClassnames = clear @"attrW!cn"
 
 attrW'resetStyles :: forall x. Run (XAttrW x) Unit
-attrW'resetStyles = clear @"attrW.styles"
+attrW'resetStyles = clear @"attrW!styles"
 
 attrW'addAttr :: forall x. String -> JsAny -> Run (XAttrW x) Unit
-attrW'addAttr = insert @"attrW.attrs"
+attrW'addAttr = insert @"attrW!attrs"
 
 attrW'addClassname :: forall x. String -> Run (XAttrW x) Unit
-attrW'addClassname s = push @"attrW.cn" [ s ]
+attrW'addClassname s = push @"attrW!cn" [ s ]
 
 attrW'addStyle :: forall x. String -> String -> Run (XAttrW x) Unit
-attrW'addStyle = insert @"attrW.styles"
+attrW'addStyle = insert @"attrW!styles"
 
 ------------------------------------------------------------
 

@@ -1,5 +1,8 @@
 module Z.Z.X2.Core
-  ( Rec''XCloneEff
+  ( (@@/)
+  , ReadAt
+  , ReadMerged
+  , Rec''XCloneEff
   , Rec''XCloneX
   , Rec''XFreezeEff
   , Rec''XFreezeX
@@ -10,8 +13,11 @@ module Z.Z.X2.Core
   , T'xExec
   , T'xRun
   , XAt
+  , XConsable
+  , XConsableValue(..)
   , XPermit(..)
   , XReader
+  , XRecord(..)
   , XXParam
   , XXResult
   , XXType
@@ -21,7 +27,7 @@ module Z.Z.X2.Core
   , class UnionToConsRL
   , class Union_To
   , class XClone
-  , class XConsable
+  , class XConsableEval
   , class XFreezable
   , class XFreeze
   , class XInstFn
@@ -56,6 +62,7 @@ module Z.Z.X2.Core
 
 import Z.Z.X2.UtilPrelude
 
+import Data.Exists (Exists, mkExists)
 import Data.Lens (view)
 import Debug (traceM)
 import Prim.RowList as RL
@@ -79,6 +86,12 @@ type XReader (a :: Type) = a
 
 -------------------------------------------------------------------
 
+newtype XRecord row = XRecord (Record row)
+
+derive instance Newtype (XRecord row) _
+
+-------------------------------------------------------------------
+
 class XClone v where
   xCloneImpl :: v -> Effect v
 
@@ -99,8 +112,8 @@ instance
 else instance
   ( RowMRecordMap Rec''XCloneEff vRow vRowList { | vRow } Effect vRow vRowList
   ) =>
-  XClone (Record vRow) where
-  xCloneImpl = rowRec @Rec''XCloneEff @vRow
+  XClone (XRecord vRow) where
+  xCloneImpl = map wrap <<< rowRec @Rec''XCloneEff @vRow <<< unwrap
 else instance
   XClone v where
   xCloneImpl = pure
@@ -224,8 +237,8 @@ instance
 else instance
   ( RowMRecordMapTo Rec''XMk pRow pRowList Record paramRow paramRowList Effect
   ) =>
-  XMk { | pRow } { | paramRow } where
-  xMkImpl = rowRec @Rec''XMk @pRow
+  XMk (XRecord pRow) { | paramRow } where
+  xMkImpl = map wrap <<< rowRec @Rec''XMk @pRow
 else instance
   XMk v v where
   xMkImpl = pure
@@ -237,6 +250,7 @@ newtype XAt :: forall k. k -> Type
 newtype XAt p = XAt (Proxy p)
 
 instance XSym (XAt p) p
+else instance XSym { | row } ""
 else instance XSym p p
 
 class ConsXSym
@@ -245,34 +259,80 @@ class (XSym p psym, ConsSymbol psym v x' x) <= ConsXSym p psym v x' x
 
 instance (XSym p psym, ConsSymbol psym v x' x) => ConsXSym p psym v x' x
 
-class XConsable
-  :: forall k1 k2. k1 -> k2 -> Row Type -> Row Type -> Type -> Constraint
-class XConsable xkspec xvspec x' x param | xkspec xvspec x' -> x param where
+class XConsableEval
+  :: forall k1 k2
+   . k1
+  -> k2
+  -> Row Type
+  -> Row Type
+  -> Type
+  -> RL.RowList Type
+  -> Constraint
+class
+  XConsableEval xkspec xvspec x' x param xNewRL
+  | xkspec xvspec x' -> x param xNewRL where
   xConsableEval :: forall a. RunRowMw x x' a a $-> param
+
+newtype XConsableValue xkspec xvspec param = XConsableValue param
+
+type XConsable xkspec xvspec = Exists (XConsableValue xkspec xvspec)
+
+xConsable
+  :: forall @xkspec @xvspec x' x param xNewRL
+   . XConsableEval xkspec xvspec x' x param xNewRL
+  => param
+  -> XConsable xkspec xvspec
+xConsable v = mkExists (XConsableValue v)
+
+xConsableReadMerged
+  :: forall xNew xvspec x' x xNewRL
+   . XConsableEval (ReadMerged xNew) xvspec x' x { | xNew } xNewRL
+  => { | xNew }
+  -> XConsable (ReadMerged xNew) xvspec
+xConsableReadMerged rec = mkExists (XConsableValue rec)
+
+foreign import data ReadMerged :: Row Type -> Type
+
+foreign import data ReadAt :: Symbol -> Type
 
 instance
   ( Union xNew x' x
-  , XMk (Record xNew) param
+  , RL.RowToList xNew xNewRL
   ) =>
-  XConsable (Record xNew) _xvspec x' x param where
+  XConsableEval (ReadMerged xNew) _xvspec x' x { | xNew } xNewRL where
+  xConsableEval = ctxR'runMerged
+else instance
+  ( ConsXSym p psym r x' x
+  ) =>
+  XConsableEval (ReadAt p) r x' x r (RL.Cons psym r RL.Nil) where
+  xConsableEval = ctxR'runAt @psym
+else instance
+  ( Union xNew x' x
+  , RL.RowToList xNew xNewRL
+  , XMk (XRecord xNew) param
+  ) =>
+  XConsableEval (Record xNew) _xvspec x' x param xNewRL where
   xConsableEval param m =
-    unsafeRunEffM (xMkImpl @(Record xNew) param) >>= \v -> ctxR'runMerged v m
+    unsafeRunEffM (xMkImpl @(XRecord xNew) param) >>=
+      \v -> ctxR'runMerged (unwrap v) m
 else instance
   ( ConsXSym xkspec p v x' x
   , XMk v param
   ) =>
-  XConsable xkspec v x' x param where
+  XConsableEval xkspec v x' x param (RL.Cons p v RL.Nil) where
   xConsableEval param m =
     unsafeRunEffM (xMkImpl @v param) >>= \v -> ctxR'runAt @p v m
 
 type T'xEval :: forall k1 k2. (Type -> Type -> Type) -> k2 -> k1 -> Type
 type T'xEval finT v p =
-  forall x' x param a
-   . XConsable p v x' x param
+  forall x' x param a newRL
+   . XConsableEval p v x' x param newRL
   => RunRowMw x x' a a (finT param)
 
 xEval :: forall @p @v. T'xEval (->) v p
 xEval = xConsableEval @p @v
+
+infixl 9 xEval as @@/
 
 xEval_ :: forall @p @v. T'xEval T'useDefault v p
 xEval_ = xEval @p @v defDefault
@@ -328,8 +388,8 @@ instance
 else instance
   ( RowMRecordMap Rec''XFreezeEff vRow vRL { | vRow } Effect resRow resRL
   ) =>
-  XFreeze (Record vRow) (Record resRow) where
-  xFreezeImpl = rowRec @Rec''XFreezeEff @vRow
+  XFreeze (XRecord vRow) (Record resRow) where
+  xFreezeImpl = rowRec @Rec''XFreezeEff @vRow <<< unwrap
 else instance
   XFreeze v v where
   xFreezeImpl = pure
@@ -357,8 +417,8 @@ else instance
 
 type T'xRun :: forall k1 k2. (Type -> Type -> Type) -> k1 -> k2 -> Type
 type T'xRun finT v p =
-  forall x' x param frozen a
-   . XConsable p v x' x param
+  forall x' x param frozen a newRL
+   . XConsableEval p v x' x param newRL
   => XFreezable p x frozen
   => RunRowMw x x' a (a /\ frozen) (finT param)
 
@@ -380,8 +440,8 @@ xFreeze = ctxR'askAtB @p <#> xFreezeImpl @value <#> unsafePerformEffect
 
 type T'xExec :: forall k. (Type -> Type -> Type) -> Type -> k -> Type
 type T'xExec finT v p =
-  forall x' x param frozen
-   . XConsable p v x' x param
+  forall x' x param frozen newRL
+   . XConsableEval p v x' x param newRL
   => XFreezable p x frozen
   => RunRowMw x x' Unit frozen (finT param)
 
@@ -423,13 +483,7 @@ xRunR :: forall @p psym. T'xRunR p psym
 xRunR = ctxR'runAt @psym
 
 type T'xRunRMerged =
-  forall rt xNew x' x a
-   . Union xNew x' x
-  => RunRt rt x
-  => RunRt rt x'
-  => Record xNew
-  -> Run' rt x a
-  -> Run' rt x' a
+  forall xNew x' x a. Union xNew x' x => RunRowMw x x' a a $-> { | xNew }
 
 xRunRMerged :: T'xRunRMerged
 xRunRMerged = ctxR'runMerged
